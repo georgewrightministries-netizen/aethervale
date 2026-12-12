@@ -70,3 +70,9 @@ Changes vs v0.246 (unversioned, not mounted):
   "No artwork" (prefix stripped in regionalGearArt). New regression test covers it.
 - Emberwood Blade art re-embedded from Emberwood_Blade_v2.png.
 - regression.cjs (copied from build-v0246, updated for the above): 499/499 pass.
+
+- Dock scale pilot (Option B, 2026-12-12): compact-landscape command dock rebuilt as one reference-size unit (100px: 18 title + 62 buttons + 16 prompt, 14px labels) in .tactical-dock-scale, scaled into the 78px band via --dock-scale:.78 (patch-dock-scale.py). Title line restored in compact. Regression 502/502; Chromium geometry verified at 740x360 / 850x390 / 915x412 — dock footprint identical on 9- and 11-button turns. Unversioned, unmounted; evidence in ../build-dock-pilot/. APPROVED by George 2026-12-12 after checking the file on his device.
+
+- QUEUED for next build (George, 2026-12-12): the 'Name your recruit' panel (#hero-name-form) stretches full-width on wide/landscape screens — it has no width cap outside the party workbench. Fix: cap and center the standalone form (max-width ~420px, margin-inline auto); do not disturb the workbench usage (flex-basis:100% rule).
+- George's ruling 2026-12-12: HOLD the approved dock pilot in working-next — no version cut or mount now; it ships with the next build (whose queued item is the #hero-name-form width fix above).
+- Top-band scale pilot (2026-12-12): same Option B pattern applied to the tactical top band — .tactical-top-scale reference block (88px: 30 heading + 24 order + 20 cast strip, 22px title, 14px chips) scaled into the 66px band via --top-scale:.75 (patch-top-scale.py). Menu-button clearance preserved (86px painted at all sizes). Regression 502/502; Chromium geometry verified at 740x360 / 850x390 / 915x412 — band fixed at 66px, dock unchanged. Unversioned, unmounted; evidence in ../build-dock-pilot/. Awaiting George's verdict; the approved dock pilot + this pilot + the name-panel fix are the next build's contents.

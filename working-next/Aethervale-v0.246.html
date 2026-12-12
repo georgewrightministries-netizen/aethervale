@@ -1318,6 +1318,44 @@ body:has(.starting-roster){height:100dvh;min-height:0;overflow:hidden;display:fl
 .tactical-home .tactical-field .unit.hero{width:82px}
 .tactical-home .tactical-field .unit .portrait{height:36px}
 }
+/* Dock scale pilot (unversioned working-next change, Option B): the compact
+   landscape command dock is drawn once at a reference size inside
+   .tactical-dock-scale and scaled as a single unit into the 78px band.
+   One lever: --dock-scale. Outside compact landscape the wrapper is
+   display:contents and changes nothing. */
+.tactical-dock-scale{display:contents}
+@media(orientation:landscape) and (max-height:500px) and (max-width:1100px){
+.tactical-home .tactical-commands{display:block;position:relative;padding:0;overflow:hidden}
+.tactical-home .tactical-dock-scale{--dock-scale:.78;position:absolute;left:0;top:0;width:calc(100%/var(--dock-scale));height:100px;padding:0 8px;display:grid;grid-template-rows:18px 62px 16px;gap:2px;transform:scale(var(--dock-scale));transform-origin:top left}
+.tactical-home .tactical-dock-scale .tactical-command-title{display:block;font-size:14px;line-height:18px}
+.tactical-home .tactical-dock-scale .tactical-buttons{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:5px;width:100%;max-width:none;height:100%;overflow:hidden}
+.tactical-home .tactical-dock-scale .tactical-buttons button{width:100%;height:100%;min-height:0;min-width:0;font-size:14px;padding:2px 3px}
+.tactical-home .tactical-dock-scale .tactical-buttons button small{font-size:11px}
+.tactical-home .tactical-dock-scale .tactical-prompt{font-size:12px;line-height:16px}
+}
+/* Top-band scale pilot (unversioned working-next change): the compact
+   landscape battle top band is drawn once at a reference size inside
+   .tactical-top-scale and scaled as a single unit into the 66px band.
+   One lever: --top-scale. Outside compact landscape the wrapper is
+   display:contents and changes nothing. */
+.tactical-top-scale{display:contents}
+@media(orientation:landscape) and (max-height:500px) and (max-width:1100px){
+.tactical-home .tactical-top{position:relative;padding:0}
+.tactical-home .tactical-top-scale{--top-scale:.75;position:absolute;left:0;top:0;width:calc(100%/var(--top-scale));height:88px;padding:4px 115px 4px 11px;display:flex;flex-direction:column;gap:3px;transform:scale(var(--top-scale));transform-origin:top left}
+.tactical-home .tactical-top-scale .battle-heading{gap:10px;min-height:30px;align-items:center}
+.tactical-home .tactical-top-scale .battle-heading .notice{font-size:13px;margin:0}
+.tactical-home .tactical-top-scale .battle-heading h1{font-size:22px}
+.tactical-home .tactical-top-scale .tactical-order{font-size:14px;padding:2px 0;gap:6px}
+.tactical-home .tactical-top-scale .tactical-order span{padding:3px 8px}
+.tactical-home .tactical-top-scale .tactical-cast-strip{font-size:14px;line-height:20px;max-height:20px;overflow:hidden}
+.tactical-home .tactical-top-scale .tactical-cast-strip.has-cast{font-size:15px;line-height:20px;padding:0 8px}
+}
+/* Name-form width fix (unversioned working-next change, queued by George
+   2026-12-12): the standalone Name your recruit / Rename Hero form is capped
+   and centered instead of stretching across wide screens. The party
+   workbench usage keeps its full-width behaviour. */
+#hero-name-form{max-width:420px;margin-inline:auto}
+.party-workbench #hero-name-form{max-width:none;margin-inline:0}
 /* v0.245: reserve a dedicated, viewport-anchored Stop Auto Battle dock only while auto runs. */
 #auto-stop-dock{display:none;position:fixed;left:0;right:0;bottom:0;z-index:44;height:calc(64px + env(safe-area-inset-bottom,0px));padding:6px max(12px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));align-items:center;justify-content:flex-end;background:#15221f;border-top:1px solid #8b754c}
 #auto-stop-button{width:min(240px,100%);height:52px;min-height:52px;flex:none;touch-action:manipulation;white-space:nowrap;font-size:16px}
@@ -5445,7 +5483,7 @@ function tacticalScreen(){
  const actionButton=n=>{const a=Tactical.AB[n],cd=h?.cd[n]||0,cost=n==='Charm'?0:a?.cost||0,ready=active&&validAction(n),label=(cost?cost+' '+h.res:n==='Potion'?t.potions+' left':'Free')+(cd?' · CD '+cd:''),desc=n==='Charm'?'Attempt existing animal acquisition.':a?.desc||'';const interruptReady=ready&&a?.target==='cast'&&t.enemies.some(x=>x.hp&&x.cast);const clsAttr=[selection===n?'primary':'',interruptReady?'interrupt-ready':''].filter(Boolean).join(' ');return `<button type="button" data-command="action" data-value="${escapeText(n)}" title="${escapeText(desc+(ready?'':' · Not currently available'))}" ${clsAttr?`class="${clsAttr}" `:''}aria-pressed="${selection===n}" ${ready?'':'disabled'}><span>${escapeText(n)}</span><small>${escapeText(label)}</small></button>`;};
  const casts=t.enemies.filter(e=>e.hp&&e.cast);const interruptAction=actions.find(n=>Tactical.AB[n]?.target==='cast'&&validAction(n));const castStrip=`<div class="tactical-cast-strip ${casts.length?'has-cast':''}" aria-label="Prepared enemy casts">${casts.length?casts.map(e=>`<span>${e.cast.name==='Frost Breath'?'❄ ':''}⚠ ${escapeText(e.cast.name.toUpperCase())} INCOMING — ${escapeText(e.name)}${e.control?' (paused)':''} · ${interruptAction?`Interrupt with ${escapeText(interruptAction)}, or Guard`:'Guard / Defend'}</span>`).join(' · '):'<span>No prepared enemy casts</span>'}</div>`;
  const order=t.heroes.slice(t.turn).filter(x=>x.hp>0).map(x=>`<span class="${x.id===h?.id?'now':''}">${x.id===h?.id?'Now · ':''}${escapeText(heroName(x))}</span>`).join('');
- return `<section class="battle-home tactical-home${casts.length?' has-prepared-cast':''}" aria-label="Tactical combat"${autoBattle?' data-auto-running':''}><header class="tactical-top"><div class="battle-heading"><p class="notice">${lesson?escapeText(lesson.name.toUpperCase()):'STONEBACK'} · ROUND ${t.round} · ${t.potions} potions</p><h1>${t.result?escapeText(t.result):h?escapeText(heroName(h))+'’s turn':'Enemy phase'}</h1></div><div class="tactical-order" aria-label="Remaining turns">${order}<span class="enemy-phase">Enemy phase</span></div>${castStrip}</header><div class="tactical-field"><section class="tactical-side" style="flex-grow:${t.enemies.length||1}"><h2>Enemies · Threat</h2><div class="grid combat" data-combat-row="enemy">${t.enemies.map((e,i)=>unit(e,i,false)).join('')}</div></section><section class="tactical-side" style="flex-grow:${t.heroes.length||1}"><h2>Party · Resources</h2><div class="grid combat" data-combat-row="hero">${t.heroes.map((e,i)=>unit(e,i,true)).join('')}</div></section></div><section class="tactical-commands"><p class="tactical-command-title">${h?escapeText(heroName(h))+' · '+escapeText(h.name)+' · '+h.res+' '+h.resource+'/100':'Battle resolving'}</p><div class="combat-buttons tactical-buttons">${actions.map(actionButton).join('')}${button('Cancel','cancel','',{disabled:!selection})}${button(autoBattle?'Stop Auto':'Auto Battle','auto')}</div><p role="status" class="tactical-prompt" title="${escapeText(selection?Tactical.AB[selection]?.desc||'Choose target':'Select an action.')}">${selection?escapeText(selection)+' · choose '+(allyTarget?'ally':'enemy')+' · '+escapeText(Tactical.AB[selection]?.desc||''):autoBattle?'Basic attacks running':lesson?escapeText(lesson.hint):'Choose an ability. Gold outline = valid target.'}</p></section><details class="panel battle-log"><summary>Battle log · ${b.log.length} entries</summary><ul class="log">${b.log.slice(-32).reverse().map(x=>'<li>'+escapeText(x)+'</li>').join('')}</ul></details></section>`;
+ return `<section class="battle-home tactical-home${casts.length?' has-prepared-cast':''}" aria-label="Tactical combat"${autoBattle?' data-auto-running':''}><header class="tactical-top"><div class="tactical-top-scale"><div class="battle-heading"><p class="notice">${lesson?escapeText(lesson.name.toUpperCase()):'STONEBACK'} · ROUND ${t.round} · ${t.potions} potions</p><h1>${t.result?escapeText(t.result):h?escapeText(heroName(h))+'’s turn':'Enemy phase'}</h1></div><div class="tactical-order" aria-label="Remaining turns">${order}<span class="enemy-phase">Enemy phase</span></div>${castStrip}</div></header><div class="tactical-field"><section class="tactical-side" style="flex-grow:${t.enemies.length||1}"><h2>Enemies · Threat</h2><div class="grid combat" data-combat-row="enemy">${t.enemies.map((e,i)=>unit(e,i,false)).join('')}</div></section><section class="tactical-side" style="flex-grow:${t.heroes.length||1}"><h2>Party · Resources</h2><div class="grid combat" data-combat-row="hero">${t.heroes.map((e,i)=>unit(e,i,true)).join('')}</div></section></div><section class="tactical-commands"><div class="tactical-dock-scale"><p class="tactical-command-title">${h?escapeText(heroName(h))+' · '+escapeText(h.name)+' · '+h.res+' '+h.resource+'/100':'Battle resolving'}</p><div class="combat-buttons tactical-buttons">${actions.map(actionButton).join('')}${button('Cancel','cancel','',{disabled:!selection})}${button(autoBattle?'Stop Auto':'Auto Battle','auto')}</div><p role="status" class="tactical-prompt" title="${escapeText(selection?Tactical.AB[selection]?.desc||'Choose target':'Select an action.')}">${selection?escapeText(selection)+' · choose '+(allyTarget?'ally':'enemy')+' · '+escapeText(Tactical.AB[selection]?.desc||''):autoBattle?'Basic attacks running':lesson?escapeText(lesson.hint):'Choose an ability. Gold outline = valid target.'}</p></div></section><details class="panel battle-log"><summary>Battle log · ${b.log.length} entries</summary><ul class="log">${b.log.slice(-32).reverse().map(x=>'<li>'+escapeText(x)+'</li>').join('')}</ul></details></section>`;
 }
 
 function battleScreen() {
