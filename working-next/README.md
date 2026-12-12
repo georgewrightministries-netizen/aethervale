@@ -151,3 +151,24 @@ pinned and the rows scrolling inside (.boss-rush-rows); measured after:
 panel 420px, footer 452px. Patch: patch-boss-rush-panel-fix.py.
 Fixture law learned: decodeCampaign requires partyXp >=
 20*(partyLevel-1) with hero xp === partyXp.
+
+**Fourfold rush + dragon off-hands — SHIPPED as v0.261 Dec 12, 2026
+(cache v73):** (1) The Fourfold Challenge joins Boss Rush on George's
+tap: farm-gated on fourfoldWins, trialled like every other boss, and
+each rush win yields exactly one random Fourfold weapon plus the
+zone's 5% scalable Epic Legs roll; the manual mission's pendings are
+consumed silently so batches never stop, and state.wins is not
+inflated by gauntlet steps. Patch: patch-boss-rush-fourfold.py.
+(2) Frostbound off-hands (George: "I cannot find a sorcerer off hand —
+I meant for the dragon drop"): Frostbound Crystal Focus (Sorcerer)
+and Frostbound Wind Knife (Rogue) join both dragon pickers — fixed
+Epic forms on the normal picker, scalable Legendary forms on the
+elite picker and the Boss Rush banked-claim screen; stats follow the
+one-handed curve with class role budgets; the save validator accepts
+the fixed forms by exact name/type and rejects forgeries. Patch:
+patch-dragon-offhands.py. Regression 532/532; negative controls bite
+(yield block and Legendary off-hand branch). Chromium-verified: a x5
+Fourfold batch pooled Bow/Staff/Dagger/Greatsword/Staff (+315 gold,
++450 XP); the elite screen renders all nine cards. Pilot:
+build-dock-pilot/Aethervale-v0261-pilot.html; evidence
+rush-fourfold-results-1600.png, legendary-offhands-1600.png.

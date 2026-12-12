@@ -2212,6 +2212,8 @@ const Game = (() => {
         powerLevel:hero.level,stats:weaponStats(hero.level,type),value:hero.level+4});
       const choices = [{kind:hero.kind,item:make(name,type,'Main Hand')}];
       if (hero.kind === 'Paladin') choices.push({kind:'PaladinShield',item:make('Frostbound Oak Shield','shield','Off Hand')});
+      if (hero.kind === 'Sorcerer') choices.push({kind:'SorcererFocus',item:make('Frostbound Crystal Focus','focus','Off Hand')});
+      if (hero.kind === 'Rogue') choices.push({kind:'RogueKnife',item:make('Frostbound Wind Knife','light weapon','Off Hand')});
       if (hero.kind === 'Warrior') choices.push({kind:'WarriorBlade',item:make('Frostbound Bulwark Blade','one-handed','Main Hand')},{kind:'WarriorShield',item:make('Frostbound Bulwark Shield','shield','Off Hand')});
       return choices;
     });
@@ -2240,6 +2242,8 @@ const Game = (() => {
         choices.push({kind:'WarriorShield',item:scalableLegendary(iceMission,'Warrior',true)});
       }
     }
+    if (kinds.includes('Sorcerer')) choices.push({kind:'SorcererFocus',item:scalableLegendary(iceMission,'Sorcerer',false,'focus')});
+    if (kinds.includes('Rogue')) choices.push({kind:'RogueKnife',item:scalableLegendary(iceMission,'Rogue',false,'light weapon')});
     if (kinds.includes('Paladin')) choices.push({kind:'PaladinShield',item:scalableLegendary(iceMission,'Paladin',true)});
     choices.push({kind:'Adaptive',item:scalableLegendary(iceMission)});
     return choices;
@@ -2258,10 +2262,11 @@ const Game = (() => {
   }
 
 
-    const bossRushMissions = Object.keys(missions).filter(id => id !== fourfoldMission);
+    const bossRushMissions = Object.keys(missions);
   function bossRushFarm(state,mission) {
     if (!bossRushMissions.includes(mission)) return false;
-    return (state.campaignClears ?? []).includes(mission) || (state.regionalBossClears ?? []).includes(mission);
+    return (state.campaignClears ?? []).includes(mission) || (state.regionalBossClears ?? []).includes(mission)
+      || (mission === fourfoldMission && (state.fourfoldWins ?? 0) > 0);
   }
   function bossRushPlaybook(state,index) {
     const battle = state.battle, hero = state.heroes[index];
@@ -2314,7 +2319,7 @@ const Game = (() => {
     const noticeBefore = state.notice;
     if (!acceptMission(state,mission)) return {victory:false,error:'unavailable'};
     const goldBefore = state.gold, xpBefore = bossRushTotalXp(state);
-    state.wins += (4-missionStep(state)+5) % 5;
+    if (mission !== fourfoldMission) state.wins += (4-missionStep(state)+5) % 5;
     for (const hero of state.heroes) hero.hp = totals(hero).hp;
     start(state);
     if (!state.battle) { abandonMission(state); state.notice = noticeBefore; return {victory:false,error:'start'}; }
@@ -2322,6 +2327,17 @@ const Game = (() => {
     const victory = Boolean(state.lastReport?.victory);
     let swept = 0, legendary = false;
     if (victory) {
+      if (mission === fourfoldMission) {
+        // George's rush rule: one random Fourfold weapon per win,
+        // plus the zone's 5% scalable Epic chance. The manual
+        // claim pendings are cleared, never shown mid-batch.
+        delete state.fourfoldWeaponPending;
+        delete state.fourfoldChoicePending;
+        state.loot = [];
+        const kinds = Object.keys(fourfoldWeapons);
+        state.loot.push(fourfoldWeapon(kinds[Math.floor(rng()*kinds.length)],fourfoldMinimumLevel));
+        if (rng() < .05) state.loot.push(scalableEpic(fourfoldMission));
+      }
       const pool = state.bossRushPool ??= [];
       swept = state.loot.length;
       pool.push(...state.loot); state.loot = [];
@@ -2925,6 +2941,7 @@ const Game = (() => {
     const zone=eliteRegions[mission]??mission;
     if(zone!==iceMission)return null;
     if(kind===undefined&&!shield)return {name:'Legendary Frostbound Weapon',slot:'Main Hand',type:'adaptive',rarity:'Legendary',scalableEpic:zone,scalableLegendary:true,stats:{},value:7};
+    if((kind==='Sorcerer'&&form==='focus')||(kind==='Rogue'&&form==='light weapon'))return {name:'Legendary '+(kind==='Sorcerer'?'Frostbound Crystal Focus':'Frostbound Wind Knife'),slot:'Off Hand',type:form,rarity:'Legendary',scalableEpic:zone,scalableClass:kind,scalableLegendary:true,stats:{},value:7};
     if(!Object.hasOwn(iceWeapons,kind)||shield&&kind!=='Paladin'&&kind!=='Warrior')return null;
     if(kind==='Warrior'&&form==='one-handed'&&!shield)return {name:'Legendary Frostbound Bulwark Blade',slot:'Main Hand',type:'one-handed',rarity:'Legendary',scalableEpic:zone,scalableClass:kind,scalableLegendary:true,stats:{},value:7};
     const [name,type]=iceWeapons[kind];
@@ -5004,7 +5021,7 @@ function decodeCampaign(text) {
       (item.eliteVortex === undefined || item.eliteVortex === true && item.region === 'vortex-eye-beast') &&
       item.guildLoaner === undefined &&
       (item.iceClass === undefined || (classNames.includes(item.iceClass) && (item.slot === 'Main Hand' ||
-        (item.iceClass === 'Paladin' && item.slot === 'Off Hand' && item.type === 'shield' && item.name === 'Frostbound Oak Shield' || item.iceClass === 'Warrior' && item.slot === 'Off Hand' && item.type === 'shield' && item.name === 'Frostbound Bulwark Shield')) &&
+        (item.iceClass === 'Paladin' && item.slot === 'Off Hand' && item.type === 'shield' && item.name === 'Frostbound Oak Shield' || item.iceClass === 'Warrior' && item.slot === 'Off Hand' && item.type === 'shield' && item.name === 'Frostbound Bulwark Shield' || item.iceClass === 'Sorcerer' && item.slot === 'Off Hand' && item.type === 'focus' && item.name === 'Frostbound Crystal Focus' || item.iceClass === 'Rogue' && item.slot === 'Off Hand' && item.type === 'light weapon' && item.name === 'Frostbound Wind Knife')) &&
         item.rarity === 'Epic' && count(item.powerLevel) && item.powerLevel > 0)) &&
       (item.stonebackClass === undefined || (classNames.includes(item.stonebackClass) && item.slot === 'Main Hand' &&
         item.region === undefined && item.powerLevel === 7 && ['Rare','Epic','Legendary'].includes(item.rarity))) &&
@@ -6689,18 +6706,18 @@ function iceRewardScreen() {
   return '<p class="notice">ICE DRAGON LAIR</p><h1>Choose your Epic weapon or shield</h1>'+
     '<p>Claim one class item for your permanent party per completion. It goes into the Bag and scales with its eligible wearer.</p>'+
     '<div class="grid ice-rewards">'+Game.iceRewardChoices(state).map(({kind,item}) =>
-      '<section class="card"><div class="ice-reward-art ice-weapon-'+(kind === 'PaladinShield' ? 'paladin-shield' : kind === 'WarriorBlade' ? 'warrior-blade' : kind === 'WarriorShield' ? 'warrior-shield' : kind === 'Cleric' ? 'mage' : kind.toLowerCase())+' '+itemRarityClass(item)+'" data-element-frame aria-hidden="true">'+elementFrame(itemFrameEffect(item))+'</div>'+
+      '<section class="card"><div class="ice-reward-art ice-weapon-'+(kind === 'PaladinShield' ? 'paladin-shield' : kind === 'WarriorBlade' ? 'warrior-blade' : kind === 'WarriorShield' ? 'warrior-shield' : kind === 'SorcererFocus' ? 'sorcerer' : kind === 'RogueKnife' ? 'rogue' : kind === 'Cleric' ? 'mage' : kind.toLowerCase())+' '+itemRarityClass(item)+'" data-element-frame aria-hidden="true">'+elementFrame(itemFrameEffect(item))+'</div>'+
       '<h2 class="'+itemRarityClass(item)+'">'+escapeText(itemName(item))+'</h2><p>'+gearModifiers(item)+'</p>'+
-      button(kind === 'PaladinShield' ? 'Claim Paladin shield' : kind === 'WarriorBlade' ? 'Claim Warrior blade' : kind === 'WarriorShield' ? 'Claim Warrior shield' : 'Claim '+kind+' weapon','claim-ice-reward',kind,{primary:true})+'</section>').join('')+'</div>';
+      button(kind === 'PaladinShield' ? 'Claim Paladin shield' : kind === 'WarriorBlade' ? 'Claim Warrior blade' : kind === 'WarriorShield' ? 'Claim Warrior shield' : kind === 'SorcererFocus' ? 'Claim Sorcerer focus' : kind === 'RogueKnife' ? 'Claim Rogue knife' : 'Claim '+kind+' weapon','claim-ice-reward',kind,{primary:true})+'</section>').join('')+'</div>';
 }
 
 function iceLegendaryScreen() {
   return '<p class="notice">ICE DRAGON LAIR · ELITE</p><h1>Choose your Legendary weapon or shield</h1>'+
-    '<p>The guaranteed Legendary from the Elite dragon. Claim one form — it goes into the Bag and scales with its eligible wearer. A Warrior may claim the greatsword, the blade, or the shield; the adaptive weapon turns one-handed while a Warrior holds a shield.</p>'+
+    '<p>The guaranteed Legendary from the Elite dragon. Claim one form — it goes into the Bag and scales with its eligible wearer. A Warrior may claim the greatsword, the blade, or the shield; a Sorcerer may claim a focus and a Rogue a knife for the off hand; the adaptive weapon turns one-handed while a Warrior holds a shield.</p>'+
     '<div class="grid ice-rewards">'+Game.iceLegendaryChoices(state).map(({kind,item}) =>
-      '<section class="card"><div class="ice-reward-art ice-weapon-'+(kind === 'PaladinShield' ? 'paladin-shield' : kind === 'WarriorBlade' ? 'warrior-blade' : kind === 'WarriorShield' ? 'warrior-shield' : kind === 'Adaptive' ? 'warrior' : kind === 'Cleric' ? 'mage' : kind.toLowerCase())+' '+itemRarityClass(item)+'" data-element-frame aria-hidden="true">'+elementFrame(itemFrameEffect(item))+'</div>'+
+      '<section class="card"><div class="ice-reward-art ice-weapon-'+(kind === 'PaladinShield' ? 'paladin-shield' : kind === 'WarriorBlade' ? 'warrior-blade' : kind === 'WarriorShield' ? 'warrior-shield' : kind === 'SorcererFocus' ? 'sorcerer' : kind === 'RogueKnife' ? 'rogue' : kind === 'Adaptive' ? 'warrior' : kind === 'Cleric' ? 'mage' : kind.toLowerCase())+' '+itemRarityClass(item)+'" data-element-frame aria-hidden="true">'+elementFrame(itemFrameEffect(item))+'</div>'+
       '<h2 class="'+itemRarityClass(item)+epicNameClass(item)+'">'+escapeText(itemName(item))+'</h2><p>'+gearModifiers(item)+'</p>'+
-      button(kind === 'PaladinShield' ? 'Claim Paladin shield' : kind === 'WarriorBlade' ? 'Claim Warrior blade' : kind === 'WarriorShield' ? 'Claim Warrior shield' : kind === 'Adaptive' ? 'Claim adaptive weapon' : 'Claim '+kind+' weapon','claim-ice-legendary',kind,{primary:true})+'</section>').join('')+'</div>';
+      button(kind === 'PaladinShield' ? 'Claim Paladin shield' : kind === 'WarriorBlade' ? 'Claim Warrior blade' : kind === 'WarriorShield' ? 'Claim Warrior shield' : kind === 'SorcererFocus' ? 'Claim Sorcerer focus' : kind === 'RogueKnife' ? 'Claim Rogue knife' : kind === 'Adaptive' ? 'Claim adaptive weapon' : 'Claim '+kind+' weapon','claim-ice-legendary',kind,{primary:true})+'</section>').join('')+'</div>';
 }
 
 function abandonMissionControls() {
@@ -6910,7 +6927,7 @@ function battleReport(report) {
   let html = '<section class="panel boss-rush-panel"><h2>Boss Rush</h2>';
   if (poolCount || legendary) html += `<p class="muted">${poolCount} pooled item${poolCount === 1 ? '' : 's'}${legendary ? ` · ${legendary} Legendary choice${legendary === 1 ? '' : 's'} waiting` : ''}</p><div class="actions">${button('Review Boss Rush loot','boss-rush-open','',{primary:true})}</div>`;
   if (state.mission) return html+'<p class="muted">Finish the current mission to run a Boss Rush.</p></section>';
-  const hints = {'Frostbound Expedition':'Frost Breath downs heroes without Frost Resistance.','Elite Frostbound':'Frost Breath downs heroes without Frost Resistance.','Cyclops Warlord':'Heavy Swing must be weathered by its target.','Elite Cyclops':'Heavy Swing must be weathered by its target.','The Shattered Foundry':'Cores, valves and the Tender decide this fight.','Vortex Eye Beast':'The Vortex Pulse must be burned down before it fires.','Elite Vortex':'The Vortex Pulse must be burned down before it fires.'};
+  const hints = {'Frostbound Expedition':'Frost Breath downs heroes without Frost Resistance.','Elite Frostbound':'Frost Breath downs heroes without Frost Resistance.','Cyclops Warlord':'Heavy Swing must be weathered by its target.','Elite Cyclops':'Heavy Swing must be weathered by its target.','The Shattered Foundry':'Cores, valves and the Tender decide this fight.','Vortex Eye Beast':'The Vortex Pulse must be burned down before it fires.','Elite Vortex':'The Vortex Pulse must be burned down before it fires.','Fourfold Challenge':'All four bosses at once — Heavy Swing and the Vortex Pulse answered by the playbook.'};
   const rows = Game.bossRushMissions.filter(m => Game.bossRushFarm(state,m)).map(mission => {
     const trial = bossRushTrialFor(mission), name = Game.missions[mission];
     const verdict = trial.ready ? `Trial: 20/20 · ${trial.avgHp}% health — Boss Rush ready`
@@ -6924,9 +6941,9 @@ function battleReport(report) {
   return '<p class="notice">BOSS RUSH · BANKED LEGENDARY</p><h1>Choose your Legendary weapon or shield</h1>'+
     '<p>Each banked choice comes from an Elite dragon kill during a Boss Rush. Claim one form — it goes into the Bag and scales with its eligible wearer.</p>'+
     '<div class="grid ice-rewards">'+Game.iceLegendaryChoices(state).map(({kind,item}) =>
-      '<section class="card"><div class="ice-reward-art ice-weapon-'+(kind === 'PaladinShield' ? 'paladin-shield' : kind === 'WarriorBlade' ? 'warrior-blade' : kind === 'WarriorShield' ? 'warrior-shield' : kind === 'Adaptive' ? 'warrior' : kind === 'Cleric' ? 'mage' : kind.toLowerCase())+' '+itemRarityClass(item)+'" data-element-frame aria-hidden="true">'+elementFrame(itemFrameEffect(item))+'</div>'+
+      '<section class="card"><div class="ice-reward-art ice-weapon-'+(kind === 'PaladinShield' ? 'paladin-shield' : kind === 'WarriorBlade' ? 'warrior-blade' : kind === 'WarriorShield' ? 'warrior-shield' : kind === 'SorcererFocus' ? 'sorcerer' : kind === 'RogueKnife' ? 'rogue' : kind === 'Adaptive' ? 'warrior' : kind === 'Cleric' ? 'mage' : kind.toLowerCase())+' '+itemRarityClass(item)+'" data-element-frame aria-hidden="true">'+elementFrame(itemFrameEffect(item))+'</div>'+
       '<h2 class="'+itemRarityClass(item)+epicNameClass(item)+'">'+escapeText(itemName(item))+'</h2><p>'+gearModifiers(item)+'</p>'+
-      button(kind === 'PaladinShield' ? 'Claim Paladin shield' : kind === 'WarriorBlade' ? 'Claim Warrior blade' : kind === 'WarriorShield' ? 'Claim Warrior shield' : kind === 'Adaptive' ? 'Claim adaptive weapon' : 'Claim '+kind+' weapon','claim-boss-rush-legendary',kind,{primary:true})+'</section>').join('')+
+      button(kind === 'PaladinShield' ? 'Claim Paladin shield' : kind === 'WarriorBlade' ? 'Claim Warrior blade' : kind === 'WarriorShield' ? 'Claim Warrior shield' : kind === 'SorcererFocus' ? 'Claim Sorcerer focus' : kind === 'RogueKnife' ? 'Claim Rogue knife' : kind === 'Adaptive' ? 'Claim adaptive weapon' : 'Claim '+kind+' weapon','claim-boss-rush-legendary',kind,{primary:true})+'</section>').join('')+
     '</div><div class="actions">'+button('Back to Boss Rush loot','boss-rush-back')+'</div>';
  }
  function bossRushScreen() {

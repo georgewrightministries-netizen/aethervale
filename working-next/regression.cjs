@@ -7393,7 +7393,7 @@ test('Frostbound reward picker shows the Cleric staff art and the Adult Ice Drag
 });
 
 test('Legacy Frostwind names and Frostbound two-hand stats migrate across equipped hands, bags, reserve and pending loot without duplication',()=>{
- const st=heroes('Rogue','Warrior');st.heroes.forEach(h=>h.level=28);const choices=G.iceRewardChoices(st);const dagger=plain(choices[0].item), sword=plain(choices[1].item);
+ const st=heroes('Rogue','Warrior');st.heroes.forEach(h=>h.level=28);const choices=G.iceRewardChoices(st);const dagger=plain(choices.find(c=>c.kind==='Rogue').item), sword=plain(choices.find(c=>c.kind==='Warrior').item);
  const oldD=()=>({...plain(dagger),name:'Twin Frostwind Daggers'});const oldS=()=>({...plain(sword),stats:{power:50,crit:5}});
  st.heroes[0].gear={'Main Hand':oldD(),'Off Hand':oldD()};st.heroes[0].personalBag=[oldD()];st.heroes[1].gear={'Main Hand':oldS()};st.bag=[oldD(),oldS()];st.loot=[oldD(),oldS()];st.reserves=[heroes('Rogue').heroes[0]];st.reserves[0].gear={'Main Hand':oldD()};st.reserves[0].personalBag=[oldD()];
  const before=plain(st);G.cleanLegacyCampaign(st);const once=plain(st);assert.equal(JSON.stringify(once).includes('Twin Frostwind Daggers'),false);assert.equal(st.bag.length,before.bag.length);assert.equal(st.loot.length,before.loot.length);assert.deepEqual(plain(st.heroes[0].gear['Off Hand'].stats),dagger.stats);assert.deepEqual(plain(st.heroes[1].gear['Main Hand'].stats),{power:96,crit:10});assert.deepEqual(plain(st.loot[1].stats),{power:96,crit:10});assert.equal(st.reserves[0].personalBag[0].name,'Frostwind Dagger');G.cleanLegacyCampaign(st);assert.deepEqual(plain(st),once);
@@ -7563,7 +7563,7 @@ test('Tactical Dominate acquisition uses existing chance and appends an ally',()
 
 // v0.229 class-locked Epic reward identities, raw allocation and budget invariants.
 test('Epic Stoneback Warrior reward is a shield-tank weapon regardless of original affix roll',()=>{for(const affix of [.1,.9]){let i=G.stonebackWeapon('Warrior',rolls(.9,affix));assert.deepEqual(plain(i.stats),{power:14,hp:3,defense:1});assert.deepEqual(plain(i.roleStats),{threatBonus:9,tauntBonus:16});assert.equal(i.value,11);assert.ok(G.validEpicRoleStats(i));}let s=tacticalParty(),h=s.heroes[0],i=G.stonebackWeapon('Warrior',rolls(.9,.9));assert.ok(G.equip(s,h,i));assert.equal(G.roleBonuses(h).threatBonus,9);assert.equal(G.roleBonuses(h).tauntBonus,16);assert.equal(G.roleBonuses(h).manaRegen,0);G.unequip(s,h,'Off Hand');assert.equal(G.roleBonuses(h).threatBonus,0);});
-test('All seventeen class-specific Epic rewards use only their class-compatible slot budget',()=>{let s=tacticalParty();let items=Object.keys(G.classes).map(k=>G.stonebackWeapon(k,rolls(.9,.9)));for(const h of [...s.heroes,...s.reserves]){let t=G.newCampaign('Rowan',[h.kind,...['Warrior','Cleric','Rogue','Sorcerer','Mage'].filter(k=>k!==h.kind).slice(0,3)]);items.push(...G.iceRewardChoices(t).filter(c=>c.item.iceClass===h.kind).map(c=>c.item));}assert.equal(items.length,17);for(const i of items){let kind=G.epicRewardClass(i),h=[...s.heroes,...s.reserves].find(h=>h.kind===kind);assert.ok(G.validEpicRoleStats(i));assert.deepEqual(plain(G.itemRoleStats(i)),plain(i.roleStats));assert.deepEqual(plain(G.itemRoleStats(i,h)),plain(i.roleStats));const n=i.type==='two-handed'?2:1;assert.equal(i.roleStats.manaRegen||0,G.manaKinds.includes(kind)?2*n:0);assert.equal(i.roleStats.energyRegen||0,['Rogue','Ranger'].includes(kind)?2*n:0);assert.equal(i.roleStats.threatBonus||0,kind==='Warrior'&&!(i.iceClass&&i.type==='two-handed')?9*n:0);assert.equal(i.roleStats.tauntBonus||0,kind==='Warrior'&&!(i.iceClass&&i.type==='two-handed')?16*n:0);for(const other of [...s.heroes,...s.reserves].filter(x=>x.kind!==kind))assert.deepEqual(plain(G.itemRoleStats(i,other)),{});}});
+test('All nineteen class-specific Epic rewards use only their class-compatible slot budget',()=>{let s=tacticalParty();let items=Object.keys(G.classes).map(k=>G.stonebackWeapon(k,rolls(.9,.9)));for(const h of [...s.heroes,...s.reserves]){let t=G.newCampaign('Rowan',[h.kind,...['Warrior','Cleric','Rogue','Sorcerer','Mage'].filter(k=>k!==h.kind).slice(0,3)]);items.push(...G.iceRewardChoices(t).filter(c=>c.item.iceClass===h.kind).map(c=>c.item));}assert.equal(items.length,19);for(const i of items){let kind=G.epicRewardClass(i),h=[...s.heroes,...s.reserves].find(h=>h.kind===kind);assert.ok(G.validEpicRoleStats(i));assert.deepEqual(plain(G.itemRoleStats(i)),plain(i.roleStats));assert.deepEqual(plain(G.itemRoleStats(i,h)),plain(i.roleStats));const n=i.type==='two-handed'?2:1;assert.equal(i.roleStats.manaRegen||0,G.manaKinds.includes(kind)?2*n:0);assert.equal(i.roleStats.energyRegen||0,['Rogue','Ranger'].includes(kind)?2*n:0);assert.equal(i.roleStats.threatBonus||0,kind==='Warrior'&&!(i.iceClass&&i.type==='two-handed')?9*n:0);assert.equal(i.roleStats.tauntBonus||0,kind==='Warrior'&&!(i.iceClass&&i.type==='two-handed')?16*n:0);for(const other of [...s.heroes,...s.reserves].filter(x=>x.kind!==kind))assert.deepEqual(plain(G.itemRoleStats(i,other)),{});}});
 test('Existing Epic reward payloads read with corrected identity; no double count; invalid explicit allocations rejected',()=>{let s=tacticalParty(),h=s.heroes[0],i=G.stonebackWeapon('Warrior',rolls(.9,.9));delete i.roleStats;i.stats={power:14,hp:3,crit:5};assert.deepEqual(plain(G.itemStats(i,h)),{power:14,hp:3,defense:1});assert.deepEqual(plain(G.itemRoleStats(i)),{threatBonus:9,tauntBonus:16});let raw=JSON.stringify(i);assert.ok(G.equip(s,h,i));assert.equal(G.roleBonuses(h).threatBonus,9);assert.equal(JSON.stringify(i),raw);i.roleStats={threatBonus:9,tauntBonus:16,manaRegen:2};assert.equal(G.validEpicRoleStats(i),false);});
 test('Rare and Legendary Stoneback rewards retain old affix allocation and all rarity boundaries',()=>{for(const [r,rarity] of [[0,'Rare'],[.799,'Rare'],[.8,'Epic'],[.979,'Epic'],[.98,'Legendary']]){let i=G.stonebackWeapon('Warrior',r<.8?rolls(r):rolls(r,.9));assert.equal(i.rarity,rarity);if(rarity!=='Epic'){assert.equal(i.roleStats,undefined);assert.equal(i.stats.defense,undefined);assert.equal(i.stats.crit,rarity==='Legendary'?5:undefined);}}});
 
@@ -7928,9 +7928,9 @@ const rushParty = (level,kinds = ['Warrior','Paladin','Cleric','Mage']) => {
   return state;
 };
 
-test('Boss Rush covers every single-boss mission except the Fourfold and gates on farm status', () => {
+test('Boss Rush covers every boss mission including the Fourfold and gates on farm status', () => {
   const state = rushParty(20);
-  assert.equal(G.bossRushMissions.includes(G.fourfoldMission),false);
+  assert.equal(G.bossRushMissions.includes(G.fourfoldMission),true);
   for (const m of [G.iceMission,G.eliteIceMission,G.foundryMission,'stoneback-troll','cyclops-warlord'])
     assert.ok(G.bossRushMissions.includes(m),m);
   assert.equal(G.bossRushFarm(state,'stoneback-troll'),false);
@@ -7941,6 +7941,8 @@ test('Boss Rush covers every single-boss mission except the Fourfold and gates o
   state.campaignClears = [G.iceMission];
   assert.equal(G.bossRushFarm(state,G.iceMission),true);
   assert.equal(G.bossRushFarm(state,G.fourfoldMission),false);
+  state.fourfoldWins = 1;
+  assert.equal(G.bossRushFarm(state,G.fourfoldMission),true);
 });
 
 test('The Boss Rush playbook defends the Heavy Swing target and the Slag Brute mark', () => {
@@ -8066,4 +8068,145 @@ test('Boss Rush pool, banked Legendary and summary survive save export and impor
   await page2.chooseSave(JSON.stringify(tampered));
   assert.match(page2.dialog.innerHTML,/not a valid Aethervale save/);
   assert.equal(page2.raw(),before);
+});
+
+test('Fourfold rush: farm gate follows fourfoldWins, and a win pools one random Fourfold weapon', () => {
+  const strong = rushParty(33);
+  strong.partyLevel = 33; strong.partyXp = 20*32+10;
+  for (const hero of strong.heroes) { hero.xp = strong.partyXp; hero.gear['Main Hand'] = G.scalableLegendary(G.iceMission,hero.kind); hero.hp = G.totals(hero).hp; }
+  strong.regionalBossClears = ['stoneback-troll','cyclops-warlord','two-headed-ogre','vortex-eye-beast'];
+  assert.equal(G.bossRushFarm(strong,G.fourfoldMission),false);
+  assert.equal(G.bossRushTrial(strong,G.fourfoldMission),null);
+  strong.fourfoldWins = 1;
+  assert.equal(G.bossRushFarm(strong,G.fourfoldMission),true);
+  const winsBefore = strong.wins, fourfoldBefore = strong.fourfoldWins;
+  const out = G.bossRushStep(strong,G.fourfoldMission);
+  assert.equal(out.victory,true);
+  assert.equal(strong.fourfoldWins,fourfoldBefore+1);
+  assert.equal(strong.wins,winsBefore);
+  assert.equal(strong.mission,undefined);
+  assert.equal(strong.fourfoldWeaponPending,undefined);
+  assert.equal(strong.fourfoldChoicePending,undefined);
+  const pool = strong.bossRushPool;
+  assert.ok(pool.length === 1 || pool.length === 2);
+  assert.equal(pool[0].fourfoldGear,true);
+  assert.equal(pool[0].slot,'Main Hand');
+  assert.ok(G.validFourfoldGear(pool[0]));
+  if (pool.length === 2) {
+    assert.equal(pool[1].scalableEpic,G.fourfoldMission);
+    assert.equal(pool[1].slot,'Legs');
+    assert.equal(pool[1].rarity,'Epic');
+  }
+});
+
+test('Fourfold rush: the scalable Epic Legs land near the 5 percent rate across many wins', () => {
+  let seed = 424242;
+  const rng = () => { seed = seed+0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed>>>15,1 | seed);
+    t = t+Math.imul(t ^ t>>>7,61 | t) ^ t; return ((t ^ t>>>14) >>> 0)/4294967296; };
+  let epics = 0, wins = 0, attempts = 0;
+  while (wins < 400 && attempts < 700) {
+    attempts++;
+    const state = rushParty(33);
+    state.partyLevel = 33; state.partyXp = 20*32+10;
+    for (const hero of state.heroes) { hero.xp = state.partyXp; hero.gear['Main Hand'] = G.scalableLegendary(G.iceMission,hero.kind); hero.hp = G.totals(hero).hp; }
+    state.regionalBossClears = ['stoneback-troll','cyclops-warlord','two-headed-ogre','vortex-eye-beast'];
+    state.fourfoldWins = 1;
+    const out = G.bossRushStep(state,G.fourfoldMission,rng);
+    if (!out.victory) continue;
+    wins++;
+    if (state.bossRushPool.some(item => item.scalableEpic === G.fourfoldMission)) epics++;
+  }
+  assert.equal(wins,400);
+  assert.ok(attempts <= 430, 'attempts='+attempts+' for 400 wins');
+  assert.ok(epics >= 8 && epics <= 34, 'epics='+epics+' of '+wins);
+});
+
+test('Fourfold rush trial: deterministic, non-mutating, and closed to a merely adequate party', () => {
+  const strong = rushParty(33);
+  strong.partyLevel = 33; strong.partyXp = 20*32+10;
+  for (const hero of strong.heroes) { hero.xp = strong.partyXp; hero.gear['Main Hand'] = G.scalableLegendary(G.iceMission,hero.kind); hero.hp = G.totals(hero).hp; }
+  strong.regionalBossClears = ['stoneback-troll','cyclops-warlord','two-headed-ogre','vortex-eye-beast'];
+  strong.fourfoldWins = 1;
+  const trial = G.bossRushTrial(strong,G.fourfoldMission);
+  assert.equal(trial.wins,20);
+  assert.equal(trial.ready,true);
+  assert.deepEqual(G.bossRushTrial(strong,G.fourfoldMission),trial);
+  assert.equal(strong.fourfoldWins,1);
+  assert.equal(strong.bossRushPool,undefined);
+  const bare = rushParty(33);
+  bare.partyLevel = 33; bare.partyXp = 20*32+10;
+  for (const hero of bare.heroes) { hero.xp = bare.partyXp; hero.hp = G.totals(hero).hp; }
+  bare.regionalBossClears = ['stoneback-troll','cyclops-warlord','two-headed-ogre','vortex-eye-beast'];
+  bare.fourfoldWins = 1;
+  const bareTrial = G.bossRushTrial(bare,G.fourfoldMission);
+  assert.equal(bareTrial.ready,false);
+});
+
+test('Dragon off-hands: the Sorcerer focus and Rogue knife join both Frostbound pickers', () => {
+  const state = heroes('Sorcerer','Rogue','Warrior','Mage');
+  const fixed = Object.fromEntries(G.iceRewardChoices(state).map(c => [c.kind,c.item]));
+  assert.equal(fixed.SorcererFocus.name,'Frostbound Crystal Focus');
+  assert.equal(fixed.SorcererFocus.slot,'Off Hand');
+  assert.equal(fixed.SorcererFocus.type,'focus');
+  assert.equal(fixed.SorcererFocus.iceClass,'Sorcerer');
+  assert.equal(fixed.RogueKnife.name,'Frostbound Wind Knife');
+  assert.equal(fixed.RogueKnife.slot,'Off Hand');
+  assert.equal(fixed.RogueKnife.type,'light weapon');
+  assert.equal(fixed.RogueKnife.iceClass,'Rogue');
+  const legendary = Object.fromEntries(G.iceLegendaryChoices(state).map(c => [c.kind,c.item]));
+  assert.equal(legendary.SorcererFocus.name,'Legendary Frostbound Crystal Focus');
+  assert.equal(legendary.SorcererFocus.slot,'Off Hand');
+  assert.equal(legendary.RogueKnife.name,'Legendary Frostbound Wind Knife');
+  assert.ok(G.validScalableEpic(legendary.SorcererFocus));
+  assert.ok(G.validScalableEpic(legendary.RogueKnife));
+  const forged = {...legendary.SorcererFocus,slot:'Main Hand'};
+  assert.equal(G.validScalableEpic(forged),false);
+  const sorcerer = state.heroes[0]; sorcerer.level = 33;
+  assert.equal(G.itemStats(legendary.SorcererFocus,sorcerer).power,70);
+});
+
+test('Dragon off-hands: both claims land in the bag, elite and Boss Rush banked alike', () => {
+  const fixed = heroes('Sorcerer','Rogue','Cleric','Mage');
+  fixed.heroes.forEach(h => { h.level = 28; h.hp = G.totals(h).hp; });
+  fixed.foundryUnlocked = true;
+  assert.ok(G.acceptMission(fixed,G.iceMission));
+  for (let step = 0; step < 5; step++) { G.start(fixed); fixed.battle.enemies.forEach(e => e.hp = 0); G.advance(fixed,() => .99); }
+  assert.equal(fixed.iceRewardPending,true);
+  fixed.bag.push(...fixed.loot.splice(0));
+  assert.equal(G.claimIceReward(fixed,'SorcererFocus'),true);
+  assert.equal(fixed.bag.at(-1).name,'Frostbound Crystal Focus');
+  const elite = heroes('Sorcerer','Rogue','Cleric','Mage');
+  elite.heroes.forEach(h => { h.level = 28; h.hp = G.totals(h).hp; });
+  elite.foundryUnlocked = true;
+  elite.campaignClears = [G.iceMission];
+  assert.ok(G.acceptMission(elite,G.eliteIceMission));
+  for (let step = 0; step < 5; step++) { G.start(elite); elite.battle.enemies.forEach(e => e.hp = 0); G.advance(elite,() => .99); }
+  assert.equal(elite.iceLegendaryPending,true);
+  elite.bag.push(...elite.loot.splice(0));
+  assert.equal(G.claimIceLegendary(elite,'RogueKnife'),true);
+  assert.equal(elite.bag.at(-1).name,'Legendary Frostbound Wind Knife');
+  const banked = heroes('Sorcerer','Rogue','Cleric','Mage');
+  banked.bossRushLegendary = 1;
+  assert.equal(G.claimBossRushLegendary(banked,'SorcererFocus'),true);
+  assert.equal(banked.bag.at(-1).name,'Legendary Frostbound Crystal Focus');
+  assert.equal(banked.bossRushLegendary,0);
+});
+
+test('Dragon off-hands: claimed pieces survive a save round trip and a renamed piece is rejected', async () => {
+  const state = heroes('Sorcerer','Rogue','Cleric','Mage');
+  state.heroes.forEach(h => { h.level = 28; h.hp = G.totals(h).hp; });
+  const fixed = Object.fromEntries(G.iceRewardChoices(state).map(c => [c.kind,c.item]));
+  state.bag.push(fixed.SorcererFocus,fixed.RogueKnife);
+  const good = downloadFrom(browser(JSON.stringify(state))).payload;
+  const fresh = browser();
+  fresh.openGame(); fresh.gameClick('choose-file');
+  await fresh.chooseSave(good);
+  assert.equal(fresh.dialog.open,false);
+  assert.deepEqual(fresh.state().bag.map(i => i.name),['Frostbound Crystal Focus','Frostbound Wind Knife']);
+  const tampered = JSON.parse(good);
+  tampered.campaign.bag[0] = {...tampered.campaign.bag[0],name:'Frostbound Crystal Focuss'};
+  const page = browser(JSON.stringify(heroes('Rogue')));
+  page.openGame();
+  await page.chooseSave(JSON.stringify(tampered));
+  assert.match(page.dialog.innerHTML,/not a valid Aethervale save/);
 });
