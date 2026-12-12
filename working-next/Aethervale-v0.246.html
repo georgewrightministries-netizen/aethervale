@@ -2229,7 +2229,14 @@ const Game = (() => {
   function iceLegendaryChoices(state) {
     const kinds = [];
     for (const hero of permanentHeroes(state)) if (!kinds.includes(hero.kind)) kinds.push(hero.kind);
-    const choices = kinds.map(kind => ({kind,item:scalableLegendary(iceMission,kind)}));
+    const choices = [];
+    for (const kind of kinds) {
+      choices.push({kind,item:scalableLegendary(iceMission,kind)});
+      if (kind === 'Warrior') {
+        choices.push({kind:'WarriorBlade',item:scalableLegendary(iceMission,'Warrior',false,'one-handed')});
+        choices.push({kind:'WarriorShield',item:scalableLegendary(iceMission,'Warrior',true)});
+      }
+    }
     if (kinds.includes('Paladin')) choices.push({kind:'PaladinShield',item:scalableLegendary(iceMission,'Paladin',true)});
     choices.push({kind:'Adaptive',item:scalableLegendary(iceMission)});
     return choices;
@@ -2270,7 +2277,7 @@ const Game = (() => {
   function validEpicRoleStats(item){if(item.roleStats===undefined)return true;if(!epicRewardClass(item)||!item.roleStats||typeof item.roleStats!=='object'||Array.isArray(item.roleStats))return false;const expected=epicRoleAllocation(item);return Object.keys(item.roleStats).length===Object.keys(expected).length&&Object.entries(expected).every(([k,v])=>item.roleStats[k]===v);}
   const eternalRegen={mana:[2,2,1,2,1,1,1,1],energy:[2,2,1,2,1,1,1,2]};
   const isAdaptiveWeapon = item => !!item && item.scalableEpic===iceMission && item.slot==='Main Hand' && item.type==='adaptive' && item.scalableClass===undefined;
-  const scalableWeaponType = (item,hero) => isAdaptiveWeapon(item) ? (iceWeapons[hero?.kind]?.[1] ?? 'one-handed') : item?.type;
+  const scalableWeaponType = (item,hero) => { if (!isAdaptiveWeapon(item)) return item?.type; if (hero?.kind === 'Warrior' && hero.gear?.['Off Hand']?.type === 'shield') return 'one-handed'; return iceWeapons[hero?.kind]?.[1] ?? 'one-handed'; };
   function eternalRoleStats(item,hero){
     const kind=hero?.kind??item.scalableClass;
     if(!kind)return roleAllocation(item,undefined);
@@ -2789,15 +2796,16 @@ const Game = (() => {
     const names={Body:'Stoneback Eternal Coat',Head:'Cyclops Eternal Helm',Hands:'Ogre Eternal Gloves',Feet:'Vortex Eternal Boots',Legs:'Fourfold Eternal Leggings',Charm:'Foundry Eternal Charm'};
     return {name:names[slot],slot,type:'light',rarity:'Epic',scalableEpic:zone,stats:{},value:4};
   }
-  function scalableLegendary(mission,kind,shield=false){
+  function scalableLegendary(mission,kind,shield=false,form){
     const zone=eliteRegions[mission]??mission;
     if(zone!==iceMission)return null;
     if(kind===undefined&&!shield)return {name:'Legendary Frostbound Weapon',slot:'Main Hand',type:'adaptive',rarity:'Legendary',scalableEpic:zone,scalableLegendary:true,stats:{},value:7};
-    if(!Object.hasOwn(iceWeapons,kind)||shield&&kind!=='Paladin')return null;
+    if(!Object.hasOwn(iceWeapons,kind)||shield&&kind!=='Paladin'&&kind!=='Warrior')return null;
+    if(kind==='Warrior'&&form==='one-handed'&&!shield)return {name:'Legendary Frostbound Bulwark Blade',slot:'Main Hand',type:'one-handed',rarity:'Legendary',scalableEpic:zone,scalableClass:kind,scalableLegendary:true,stats:{},value:7};
     const [name,type]=iceWeapons[kind];
-    return {name:'Legendary '+(shield?'Frostbound Oak Shield':name),slot:shield?'Off Hand':'Main Hand',type:shield?'shield':type,rarity:'Legendary',scalableEpic:zone,scalableClass:kind,scalableLegendary:true,stats:{},value:7};
+    return {name:'Legendary '+(shield?(kind==='Warrior'?'Frostbound Bulwark Shield':'Frostbound Oak Shield'):name),slot:shield?'Off Hand':'Main Hand',type:shield?'shield':type,rarity:'Legendary',scalableEpic:zone,scalableClass:kind,scalableLegendary:true,stats:{},value:7};
   }
-  function validScalableEpic(item){const expected=item.scalableLegendary?scalableLegendary(item.scalableEpic,item.scalableClass,item.slot==='Off Hand'):scalableEpic(item.scalableEpic,item.scalableClass,item.slot==='Off Hand');return !!expected&&Object.keys(expected).every(k=>k==='stats'?Object.keys(item.stats).length===0:item[k]===expected[k])&&!item.region&&!item.fourfoldGear&&!item.fourfoldClass&&!item.iceClass&&!item.stonebackClass&&item.powerLevel===undefined&&item.roleStats===undefined&&(expected.scalableClass!==undefined||item.scalableClass===undefined);}
+  function validScalableEpic(item){const expected=item.scalableLegendary?scalableLegendary(item.scalableEpic,item.scalableClass,item.slot==='Off Hand',item.type):scalableEpic(item.scalableEpic,item.scalableClass,item.slot==='Off Hand');return !!expected&&Object.keys(expected).every(k=>k==='stats'?Object.keys(item.stats).length===0:item[k]===expected[k])&&!item.region&&!item.fourfoldGear&&!item.fourfoldClass&&!item.iceClass&&!item.stonebackClass&&item.powerLevel===undefined&&item.roleStats===undefined&&(expected.scalableClass!==undefined||item.scalableClass===undefined);}
   function campaignLoot(state,level,rng,final){const mission=state.mission,zone=eliteRegions[mission]??mission,region=regions[zone]?zone:undefined,elite=eliteRegions[mission]?mission:undefined;
     const regionalDrop=rarity=>{const item=drop(level,rng,region,false,elite,rarity);if(!region&&mission)item.name=(mission===fourfoldMission?'Fourfold Trial':mission===foundryMission?'Foundry':'Frostbound')+' '+item.name;return item;};
     if(!final)return rng()<.4?[regionalDrop(rng()<55/82?0:1)]:[];
@@ -2827,6 +2835,7 @@ const Game = (() => {
 
   function conflict(hero,item,slot=item.slot) {
     if (scalableWeaponType(item,hero) === 'two-handed' && hero.gear['Off Hand']) return 'Off Hand';
+    if (slot === 'Off Hand' && item?.type === 'shield' && hero?.kind === 'Warrior' && isAdaptiveWeapon(hero.gear['Main Hand'])) return '';
     if (slot === 'Off Hand' && hero.gear['Main Hand'] && scalableWeaponType(hero.gear['Main Hand'],hero) === 'two-handed') return 'Main Hand';
     return '';
   }
@@ -2876,7 +2885,7 @@ const Game = (() => {
       if (!incoming) continue;
       const blocked = restriction(hero,incoming,slot);
       if (blocked) return {sent,returned,reason:`${hero.name}: ${blocked}`};
-      if (gear['Main Hand'] && scalableWeaponType(gear['Main Hand'],hero) === 'two-handed' && gear['Off Hand']) {
+      if (gear['Main Hand'] && scalableWeaponType(gear['Main Hand'],{...hero,gear}) === 'two-handed' && gear['Off Hand']) {
         return {sent,returned,reason:`${hero.name} cannot equip an Off Hand item with a two-handed weapon.`};
       }
     }
@@ -5718,7 +5727,7 @@ const elementFrameHost = effect => effect ? ' data-element-frame' : '';
 function gearItemArt(item,thumbnail=false,hero=null) {
   if (isScalableEpicPresentation(item)) {
     const armorArt={Body:'gear-art-stoneback-coat',Head:'gear-art-cyclops-helm',Hands:'gear-art-ogre-gloves',Feet:'gear-art-vortex-boots',Legs:'fourfold-art-leggings',Charm:'fourfold-art-charm'};
-    const art=item.scalableClass ? 'ice-weapon-'+(item.type==='shield'?'paladin-shield':item.scalableClass==='Cleric'?'mage':item.scalableClass.toLowerCase()) : item.type==='adaptive' ? 'ice-weapon-'+(hero ? (hero.kind==='Cleric'?'mage':hero.kind.toLowerCase()) : 'warrior') : armorArt[item.slot];
+    const art=item.scalableClass ? 'ice-weapon-'+(item.type==='shield' ? (item.scalableClass==='Warrior'?'warrior-shield':'paladin-shield') : item.scalableClass==='Warrior'&&item.type==='one-handed' ? 'warrior-blade' : item.scalableClass==='Cleric'?'mage':item.scalableClass.toLowerCase()) : item.type==='adaptive' ? 'ice-weapon-'+(hero ? (hero.kind==='Cleric'?'mage':hero.kind.toLowerCase()) : 'warrior') : armorArt[item.slot];
     return thumbnail ? '<span data-slot-art class="'+art+'" aria-hidden="true"></span>' : '<div class="'+(item.rarity==='Legendary'?'scalable-legendary-art':'scalable-epic-art')+' '+art+'" aria-hidden="true"></div>';
   }
   if (item?.fourfoldGear && Game.validFourfoldGear(item)) {
@@ -6557,11 +6566,11 @@ function iceRewardScreen() {
 
 function iceLegendaryScreen() {
   return '<p class="notice">ICE DRAGON LAIR · ELITE</p><h1>Choose your Legendary weapon or shield</h1>'+
-    '<p>The guaranteed Legendary from the Elite dragon. Claim one form — it goes into the Bag and scales with its eligible wearer.</p>'+
+    '<p>The guaranteed Legendary from the Elite dragon. Claim one form — it goes into the Bag and scales with its eligible wearer. A Warrior may claim the greatsword, the blade, or the shield; the adaptive weapon turns one-handed while a Warrior holds a shield.</p>'+
     '<div class="grid ice-rewards">'+Game.iceLegendaryChoices(state).map(({kind,item}) =>
-      '<section class="card"><div class="ice-reward-art ice-weapon-'+(kind === 'PaladinShield' ? 'paladin-shield' : kind === 'Adaptive' ? 'warrior' : kind === 'Cleric' ? 'mage' : kind.toLowerCase())+' '+itemRarityClass(item)+'" data-element-frame aria-hidden="true">'+elementFrame(itemFrameEffect(item))+'</div>'+
+      '<section class="card"><div class="ice-reward-art ice-weapon-'+(kind === 'PaladinShield' ? 'paladin-shield' : kind === 'WarriorBlade' ? 'warrior-blade' : kind === 'WarriorShield' ? 'warrior-shield' : kind === 'Adaptive' ? 'warrior' : kind === 'Cleric' ? 'mage' : kind.toLowerCase())+' '+itemRarityClass(item)+'" data-element-frame aria-hidden="true">'+elementFrame(itemFrameEffect(item))+'</div>'+
       '<h2 class="'+itemRarityClass(item)+epicNameClass(item)+'">'+escapeText(itemName(item))+'</h2><p>'+gearModifiers(item)+'</p>'+
-      button(kind === 'PaladinShield' ? 'Claim Paladin shield' : kind === 'Adaptive' ? 'Claim adaptive weapon' : 'Claim '+kind+' weapon','claim-ice-legendary',kind,{primary:true})+'</section>').join('')+'</div>';
+      button(kind === 'PaladinShield' ? 'Claim Paladin shield' : kind === 'WarriorBlade' ? 'Claim Warrior blade' : kind === 'WarriorShield' ? 'Claim Warrior shield' : kind === 'Adaptive' ? 'Claim adaptive weapon' : 'Claim '+kind+' weapon','claim-ice-legendary',kind,{primary:true})+'</section>').join('')+'</div>';
 }
 
 function abandonMissionControls() {

@@ -7632,7 +7632,8 @@ test('v0.246 Eternal role packages follow the wearer class on every slot',()=>{
   assert.deepEqual(plain(G.itemRoleStats(helm,byKind(s,'Cleric'))),{threatBonus:0,tauntBonus:0,manaRegen:1,energyRegen:0});
   assert.deepEqual(plain(G.itemRoleStats(charm,byKind(s,'Rogue'))),{threatBonus:0,tauntBonus:0,manaRegen:0,energyRegen:2});
   assert.deepEqual(plain(G.itemRoleStats(charm,byKind(s,'Paladin'))),{threatBonus:6,tauntBonus:12,manaRegen:1,energyRegen:0});
-  assert.deepEqual(plain(G.itemRoleStats(weapon,byKind(s,'Warrior'))),{threatBonus:0,tauntBonus:0,manaRegen:0,energyRegen:0});
+  // the tactical Warrior carries a shield, so his adaptive resolves one-handed and draws the shield-Warrior package
+  assert.deepEqual(plain(G.itemRoleStats(weapon,byKind(s,'Warrior'))),{threatBonus:9,tauntBonus:16,manaRegen:0,energyRegen:0});
   assert.deepEqual(plain(G.itemRoleStats(weapon,byKind(s,'Paladin'))),{threatBonus:9,tauntBonus:16,manaRegen:2,energyRegen:0});
   assert.deepEqual(plain(G.itemRoleStats(weapon,byKind(s,'Cleric'))),{threatBonus:0,tauntBonus:0,manaRegen:4,energyRegen:0});
   assert.deepEqual(plain(G.itemRoleStats(weapon,byKind(s,'Rogue'))),{threatBonus:0,tauntBonus:0,manaRegen:0,energyRegen:2});
@@ -7649,11 +7650,16 @@ test('v0.246 no Eternal piece grants a stat its wearer cannot use',()=>{
   }
 });
 
-test('v0.246 adaptive weapon equips by resolved type: Warrior two-handed conflict, Rogue alternate hand',()=>{
+test('v0.246 adaptive weapon equips by resolved type: Warrior shield pairing, plain two-hander still conflicts, Rogue alternate hand',()=>{
   const s=tacticalParty();const weapon=G.scalableEpic(G.iceMission);
   const warrior=byKind(s,'Warrior');
   assert.ok(G.equip(s,warrior,plain(weapon)));
   const shield={name:'Test Shield',slot:'Off Hand',type:'shield',rarity:'Common',stats:{defense:2},value:1};
+  // the adaptive pairs with the Warrior's equipped shield instead of ejecting it
+  assert.ok(warrior.gear['Off Hand']);
+  assert.equal(G.conflict(warrior,shield,'Off Hand'),'');
+  const greatsword={name:'Test Greatsword',slot:'Main Hand',type:'two-handed',rarity:'Common',stats:{power:9},value:1};
+  assert.ok(G.equip(s,warrior,plain(greatsword)));
   assert.equal(G.conflict(warrior,shield,'Off Hand'),'Main Hand');
   const rogue=byKind(s,'Rogue');
   assert.ok(G.equip(s,rogue,plain(weapon),'Main Hand'));
@@ -7709,7 +7715,7 @@ test('Elite dragon kill offers a Legendary weapon choice instead of dropping the
   assert.deepEqual(plain(state.loot.map(i=>i.rarity)),['Rare']);
   state.bag.push(...state.loot.splice(0));G.completeMission(state);
   assert.equal(state.mission,G.eliteIceMission);
-  assert.deepEqual(plain(G.iceLegendaryChoices(state).map(c=>c.kind)),['Warrior','Paladin','Ranger','Mage','PaladinShield','Adaptive']);
+  assert.deepEqual(plain(G.iceLegendaryChoices(state).map(c=>c.kind)),['Warrior','WarriorBlade','WarriorShield','Paladin','Ranger','Mage','PaladinShield','Adaptive']);
   assert.equal(G.claimIceLegendary(state,'Nope'),false);
   assert.equal(G.claimIceLegendary(state,'Mage'),true);
   assert.equal(state.iceLegendaryPending,undefined);
@@ -7780,6 +7786,10 @@ test('Forge Colossus drops an ice-resistance charm at 25 percent',()=>{
 test('Scalable Legendary weapons run 25 percent over the Epic curve with Legendary role stats',()=>{
   const state=tacticalParty();const warrior=byKind(state,'Warrior'),paladin=byKind(state,'Paladin');warrior.level=28;paladin.level=28;
   const epic=G.scalableEpic(G.iceMission), legendary=G.scalableLegendary(G.iceMission);
+  // the tactical Warrior's shield pairs the adaptive down to the one-handed curve
+  assert.equal(G.itemStats(epic,warrior).power,48);
+  assert.equal(G.itemStats(legendary,warrior).power,60);
+  delete warrior.gear['Off Hand'];
   assert.equal(G.itemStats(epic,warrior).power,96);
   assert.equal(G.itemStats(legendary,warrior).power,120);
   const epicShield=G.scalableEpic(G.iceMission,'Paladin',true), legendaryShield=G.scalableLegendary(G.iceMission,'Paladin',true);
@@ -7828,4 +7838,85 @@ test('Auto stop controls are pinned: top-band button at desktop sizes, fixed bat
   page.click('auto');
   assert.match(page.root.innerHTML,/id="battle-stop-button"/);
   assert.match(page.root.innerHTML,/Stop Auto Battle/);
+});
+
+test('Adaptive weapons turn one-handed in a Warrior shield hand',()=>{
+  const shield=()=>({name:'Test Shield',slot:'Off Hand',type:'shield',rarity:'Rare',stats:{defense:10}});
+  const s=heroes('Warrior','Mage');const w=s.heroes.find(h=>h.kind==='Warrior');w.level=32;w.hp=G.totals(w).hp;
+  const adaptive=G.scalableLegendary(G.iceMission);
+  assert.equal(G.scalableWeaponType(adaptive,w),'two-handed');
+  const sh=shield();
+  assert.ok(G.equip(s,w,sh));
+  assert.ok(G.equip(s,w,adaptive));
+  assert.equal(w.gear['Off Hand'],sh);
+  assert.equal(w.gear['Main Hand'],adaptive);
+  assert.equal(G.scalableWeaponType(adaptive,w),'one-handed');
+  const pairedPower=G.itemStats(adaptive,w).power;
+  assert.equal(pairedPower,68);
+  assert.ok(G.unequip(s,w,'Off Hand'));
+  assert.equal(G.scalableWeaponType(adaptive,w),'two-handed');
+  assert.equal(G.itemStats(adaptive,w).power,135);
+  // reverse order: adaptive first, then the shield joins it
+  const s2=heroes('Warrior');const w2=s2.heroes[0];w2.level=32;
+  const ad2=G.scalableLegendary(G.iceMission);const sh2=shield();
+  assert.ok(G.equip(s2,w2,ad2));
+  assert.ok(G.equip(s2,w2,sh2));
+  assert.equal(w2.gear['Main Hand'],ad2);assert.equal(w2.gear['Off Hand'],sh2);
+  assert.equal(G.scalableWeaponType(ad2,w2),'one-handed');
+  // transferring a shield to an adaptive-holding Warrior is allowed too
+  const s3=heroes('Warrior','Warrior');const [holder,carrier]=s3.heroes;
+  holder.level=32;carrier.level=32;
+  const ad3=G.scalableLegendary(G.iceMission);const sh3=shield();
+  assert.ok(G.equip(s3,holder,ad3));
+  assert.ok(G.equip(s3,carrier,sh3));
+  assert.ok(G.transferGear(carrier,holder,'Off Hand'));
+  assert.equal(holder.gear['Off Hand'],sh3);
+  assert.equal(G.scalableWeaponType(ad3,holder),'one-handed');
+  // a non-shield off hand does not pair: the adaptive still claims both hands
+  const s4=heroes('Warrior');const w4=s4.heroes[0];w4.level=32;
+  const dagger={name:'Test Dagger',slot:'Off Hand',type:'light weapon',rarity:'Rare',stats:{power:5}};
+  const ad4=G.scalableLegendary(G.iceMission);
+  assert.ok(G.equip(s4,w4,dagger,'Off Hand'));
+  assert.ok(G.equip(s4,w4,ad4));
+  assert.equal(w4.gear['Off Hand'],undefined);
+  assert.equal(G.scalableWeaponType(ad4,w4),'two-handed');
+  // the Eternal pairs the same way; other classes are untouched
+  const s5=heroes('Warrior');const w5=s5.heroes[0];w5.level=32;
+  const eternal=G.scalableEpic(G.iceMission);
+  assert.ok(G.equip(s5,w5,shield()));
+  assert.ok(G.equip(s5,w5,eternal));
+  assert.equal(G.scalableWeaponType(eternal,w5),'one-handed');
+  const mage=s.heroes.find(h=>h.kind==='Mage');mage.level=32;
+  assert.equal(G.scalableWeaponType(adaptive,mage),'two-handed');
+});
+
+test('Legendary Warrior blade and shield forms claim, validate, and round-trip',async()=>{
+  const mk=()=>{const st=heroes('Warrior','Paladin','Ranger','Mage');st.heroes.forEach(h=>{h.level=28;h.hp=G.totals(h).hp;});st.foundryUnlocked=true;st.campaignClears=[G.iceMission];assert.ok(G.acceptMission(st,G.eliteIceMission));for(let step=0;step<5;step++){G.start(st);st.battle.enemies.forEach(e=>e.hp=0);G.advance(st,()=>.99);}st.bag.push(...st.loot.splice(0));G.completeMission(st);return st;};
+  const a=mk();
+  assert.equal(G.claimIceLegendary(a,'WarriorBlade'),true);
+  const blade=a.bag.at(-1);
+  assert.equal(blade.name,'Legendary Frostbound Bulwark Blade');
+  assert.equal(blade.type,'one-handed');assert.equal(blade.slot,'Main Hand');
+  assert.ok(G.validScalableEpic(blade));
+  const b=mk();
+  assert.equal(G.claimIceLegendary(b,'WarriorShield'),true);
+  const bulwark=b.bag.at(-1);
+  assert.equal(bulwark.name,'Legendary Frostbound Bulwark Shield');
+  assert.equal(bulwark.type,'shield');assert.equal(bulwark.slot,'Off Hand');
+  assert.ok(G.validScalableEpic(bulwark));
+  const w=b.heroes.find(h=>h.kind==='Warrior');
+  assert.ok(G.equip(b,w,bulwark));
+  assert.deepEqual(plain(G.itemStats(bulwark,w)),{defense:58});
+  const spare=downloadFrom(browser(JSON.stringify(b))).payload;
+  const page=browser(JSON.stringify(heroes('Rogue')));
+  page.openGame();
+  await page.chooseSave(spare);
+  assert.match(page.dialog.innerHTML,/Save &amp; Load/);
+  page.gameClick('backup-switch');
+  const imported=page.state();
+  assert.ok(G.validScalableEpic(imported.heroes.find(h=>h.kind==='Warrior').gear['Off Hand']));
+  const fake={...bulwark,scalableClass:'Paladin'};
+  assert.equal(G.validScalableEpic(fake),false);
+  const fakeBlade={...blade,type:'two-handed'};
+  assert.equal(G.validScalableEpic(fakeBlade),false);
 });
