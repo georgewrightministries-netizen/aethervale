@@ -7113,7 +7113,7 @@ test('Overworld viewport shell is scoped to the home view and menu displays curr
  test('Frostbound shares the viewport shell with five clean stops, full-bleed scenery and the original animated dragon',()=>{
  const page=browser(JSON.stringify(G.legacyCampaign('Rowan'))); page.click('open-zone',G.iceMission);
  assert.match(page.root.innerHTML,/frostbound-home/); assert.match(page.root.innerHTML,/class="frostbound-map-backdrop"/); assert.match(page.root.innerHTML,/class="frostbound-dragon-perch"/); assert.match(page.root.innerHTML,/home-party-status/); assert.match(page.root.innerHTML,/stoneback-footer/);
- assert.equal((page.root.innerHTML.match(/data-stop="/g)||[]).length,5); assert.equal((page.root.innerHTML.match(/class="campaign-stop-label"/g)||[]).length,5); assert.doesNotMatch(page.root.innerHTML,/class="stoneback-formation"|data-command="zone-mode"/);
+ assert.equal((page.root.innerHTML.match(/data-stop="/g)||[]).length,5); assert.equal((page.root.innerHTML.match(/class="campaign-stop-label"/g)||[]).length,5); assert.doesNotMatch(page.root.innerHTML,/class="stoneback-formation"/); assert.match(page.root.innerHTML,/data-command="zone-mode" data-value="frostbound-expedition:elite" aria-pressed="false" disabled/);
  assert.match(page.root.innerHTML,/Ice Dragon Lair/); page.click('map'); assert.doesNotMatch(page.root.innerHTML,/frostbound-home/);
  });
 
@@ -7617,4 +7617,74 @@ test('v0.246 legacy class-locked Eternal weapons and shield keep prior behavior'
   assert.ok(G.validScalableEpic(shield));
   assert.deepEqual(plain(G.itemStats(shield,paladin)),{defense:46});
   assert.deepEqual(plain(G.itemRoleStats(shield,paladin)),{threatBonus:9,tauntBonus:16,manaRegen:2,energyRegen:0});
+});
+
+// ---- Elite Frostbound + Foundry charm rate (George, 2026-12-12) ----
+test('Elite Frostbound is offered after the Frostbound clear and only then',()=>{
+  const state=heroes('Warrior','Paladin','Ranger','Mage');state.heroes.forEach(h=>{h.level=28;h.hp=G.totals(h).hp;});state.foundryUnlocked=true;
+  assert.equal(G.missions[G.eliteIceMission],'Elite Frostbound');
+  assert.equal(G.regionalEligible(state,G.eliteIceMission),false);
+  assert.equal(G.acceptMission(state,G.eliteIceMission),false);
+  state.campaignClears=[G.iceMission];
+  assert.equal(G.regionalEligible(state,G.eliteIceMission),true);
+  assert.equal(G.acceptMission(state,G.eliteIceMission),true);
+  assert.equal(state.mission,G.eliteIceMission);
+});
+
+test('Elite Frostbound route scales regulars and both dragons; Normal route unchanged',()=>{
+  const mk=(elite)=>{const st=heroes('Warrior','Paladin','Ranger','Mage');st.heroes.forEach(h=>{h.level=28;h.hp=G.totals(h).hp;});st.foundryUnlocked=true;if(elite){st.campaignClears=[G.iceMission];assert.ok(G.acceptMission(st,G.eliteIceMission));}else assert.ok(G.acceptMission(st,G.iceMission));return st;};
+  const elite=mk(true);elite.wins=1;G.start(elite);
+  const wolf=elite.battle.enemies.find(e=>e.name==='Frost Wolf');
+  assert.deepEqual([wolf.hp,wolf.attack,wolf.defense],[306,76,16]);
+  elite.wins=4;G.start(elite);
+  const dragon=elite.battle.enemies[0];
+  assert.deepEqual([dragon.name,dragon.hp,dragon.attack,dragon.defense],['Adult Ice Dragon',4920,108,24]);
+  const normal=mk(false);normal.wins=4;G.start(normal);
+  const nd=normal.battle.enemies[0];
+  assert.deepEqual([nd.hp,nd.attack,nd.defense],[4100,86,24]);
+});
+
+test('Elite dragon kill drops a guaranteed scalable Legendary weapon and no second reward picker',()=>{
+  const state=heroes('Warrior','Paladin','Ranger','Mage');state.heroes.forEach(h=>{h.level=28;h.hp=G.totals(h).hp;});state.foundryUnlocked=true;state.campaignClears=[G.iceMission];
+  assert.ok(G.acceptMission(state,G.eliteIceMission));
+  for(let step=0;step<5;step++){G.start(state);assert.ok(state.battle);state.battle.enemies.forEach(e=>e.hp=0);G.advance(state,()=>.99);}
+  assert.equal(state.iceRewardPending,undefined);
+  assert.deepEqual(plain(state.loot.map(i=>i.rarity)),['Rare','Legendary']);
+  const weapon=state.loot[1];
+  assert.equal(weapon.name,'Legendary Frostbound Weapon');assert.equal(weapon.type,'adaptive');
+  assert.ok(G.isAdaptiveWeapon(weapon));assert.ok(G.validScalableEpic(weapon));
+  state.bag.push(...state.loot.splice(0));G.completeMission(state);assert.equal(state.mission,undefined);
+});
+
+test('Foundry Eternal Charm rolls at 25 percent while other zones keep their rates',()=>{
+  const foundry=heroes('Warrior','Cleric','Rogue','Sorcerer');foundry.mission=G.foundryMission;
+  assert.ok(G.campaignLoot(foundry,28,()=>.1,true).some(i=>i.name==='Foundry Eternal Charm'));
+  assert.ok(!G.campaignLoot(foundry,28,()=>.3,true).some(i=>i.name==='Foundry Eternal Charm'));
+  let seed=987654321;const rng=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
+  let charms=0;const runs=20000;
+  for(let n=0;n<runs;n++){if(G.campaignLoot(foundry,28,rng,true).some(i=>i.name==='Foundry Eternal Charm'))charms++;}
+  const rate=charms/runs;assert.ok(rate>.24&&rate<.26,'Foundry charm rate '+rate);
+});
+
+test('Scalable Legendary weapons run 25 percent over the Epic curve with Legendary role stats',()=>{
+  const state=tacticalParty();const warrior=byKind(state,'Warrior'),paladin=byKind(state,'Paladin');warrior.level=28;paladin.level=28;
+  const epic=G.scalableEpic(G.iceMission), legendary=G.scalableLegendary(G.iceMission);
+  assert.equal(G.itemStats(epic,warrior).power,96);
+  assert.equal(G.itemStats(legendary,warrior).power,120);
+  const epicShield=G.scalableEpic(G.iceMission,'Paladin',true), legendaryShield=G.scalableLegendary(G.iceMission,'Paladin',true);
+  assert.ok(G.validScalableEpic(legendaryShield));
+  assert.deepEqual(plain(G.itemStats(legendaryShield,paladin)),{defense:58});
+  assert.equal(G.itemRoleStats(epicShield,paladin).threatBonus,9);
+  assert.equal(G.itemRoleStats(legendaryShield,paladin).threatBonus,12);
+  assert.equal(G.itemRoleStats(legendaryShield,paladin).tauntBonus,20);
+});
+
+test('Elite Frostbound tactical formation carries the scaled dragon and route stats',()=>{
+  const mk=(elite)=>{const st=heroes('Warrior','Paladin','Ranger','Mage');st.heroes.forEach(h=>{h.level=28;h.hp=G.totals(h).hp;});st.foundryUnlocked=true;st.fullRoster=true;if(elite){st.campaignClears=[G.iceMission];assert.ok(G.acceptMission(st,G.eliteIceMission));}else assert.ok(G.acceptMission(st,G.iceMission));return st;};
+  const elite=mk(true);elite.wins=4;
+  assert.deepEqual(plain(G.stonebackLesson(elite).formation),[['boss','Adult Ice Dragon',4920,108,24,'ice-dragon']]);
+  elite.wins=1;
+  assert.deepEqual(plain(G.stonebackLesson(elite).formation[0].slice(0,5)),['slinker','Frost Wolf',306,76,16]);
+  const normal=mk(false);normal.wins=4;
+  assert.deepEqual(plain(G.stonebackLesson(normal).formation),[['boss','Adult Ice Dragon',4100,86,24,'ice-dragon']]);
 });

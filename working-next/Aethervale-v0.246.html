@@ -1341,7 +1341,7 @@ body:has(.starting-roster){height:100dvh;min-height:0;overflow:hidden;display:fl
 .tactical-top-scale{display:contents}
 @media(orientation:landscape) and (max-height:500px) and (max-width:1100px){
 .tactical-home .tactical-top{position:relative;padding:0}
-.tactical-home .tactical-top-scale{--top-scale:.75;position:absolute;left:0;top:0;width:calc(100%/var(--top-scale));height:88px;padding:4px 115px 4px 11px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:30px 24px 20px;grid-template-areas:"heading rail" "order rail" "strip rail";column-gap:10px;row-gap:3px;transform:scale(var(--top-scale));transform-origin:top left}
+.tactical-home .tactical-top-scale{--top-scale:.75;position:absolute;left:0;top:0;width:calc(100%/var(--top-scale));height:88px;padding:4px 150px 4px 11px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:30px 24px 20px;grid-template-areas:"heading rail" "order rail" "strip rail";column-gap:10px;row-gap:3px;transform:scale(var(--top-scale));transform-origin:top left}
 .tactical-home .tactical-top-scale .battle-heading{gap:10px;min-height:30px;align-items:center}
 .tactical-home .tactical-top-scale .battle-heading .notice{font-size:13px;margin:0}
 .tactical-home .tactical-top-scale .battle-heading h1{font-size:22px}
@@ -1365,7 +1365,7 @@ body:has(.starting-roster){height:100dvh;min-height:0;overflow:hidden;display:fl
 .tactical-home .tactical-top-scale .battle-heading{grid-area:heading;min-width:0}
 .tactical-home .tactical-top-scale .tactical-order{grid-area:order;min-width:0}
 .tactical-home .tactical-top-scale .tactical-cast-strip{grid-area:strip;min-width:0}
-.tactical-home .tactical-top-scale #top-stop-button{grid-area:rail;display:block;height:48px;align-self:start;margin-top:4px;min-width:150px;padding:0 16px;font-size:17px;font-weight:700;white-space:nowrap}
+.tactical-home .tactical-top-scale #top-stop-button{grid-area:rail;display:block;height:48px;align-self:start;margin-top:4px;min-width:118px;padding:0 16px;font-size:17px;font-weight:700;white-space:nowrap}
 }
 /* v0.245: reserve a dedicated, viewport-anchored Stop Auto Battle dock only while auto runs. */
 #auto-stop-dock{display:none;position:fixed;left:0;right:0;bottom:0;z-index:44;height:calc(64px + env(safe-area-inset-bottom,0px));padding:6px max(12px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));align-items:center;justify-content:flex-end;background:#15221f;border-top:1px solid #8b754c}
@@ -1737,12 +1737,13 @@ const Game = (() => {
   const eliteCyclopsMission = 'elite-cyclops';
   const eliteOgreMission = 'elite-ogre';
   const eliteVortexMission = 'elite-vortex';
+  const eliteIceMission = 'elite-frostbound';
   const eliteRegions = {
     [eliteTrollMission]:trollMission,[eliteCyclopsMission]:'cyclops-warlord',
-    [eliteOgreMission]:'two-headed-ogre',[eliteVortexMission]:'vortex-eye-beast'
+    [eliteOgreMission]:'two-headed-ogre',[eliteVortexMission]:'vortex-eye-beast',[eliteIceMission]:iceMission
   };
   const regionalEligible = (state,id) => Object.hasOwn(eliteRegions,id)
-    ? Boolean(state.regionalBossClears?.includes(eliteRegions[id]))
+    ? Boolean(state.regionalBossClears?.includes(eliteRegions[id]) || (id===eliteIceMission && state.campaignClears?.includes(iceMission)))
     : !Object.hasOwn(regions,id) || regionalLevel(state) >= regions[id].min;
   const regionalGearBase = {'stoneback-troll':1,'cyclops-warlord':3,'two-headed-ogre':5,'vortex-eye-beast':7};
 
@@ -1799,7 +1800,7 @@ const Game = (() => {
   const ogreStats = [[82,22,6],[88,23,7],[94,24,7],[98,24,7]];
   const cyclopsStats = [[58,19,5],[66,20,5],[71,21,6],[76,22,6]];
   const missions = {[trollMission]:'Stoneback Troll',[eliteTrollMission]:'Elite Stoneback','cyclops-warlord':'Cyclops Warlord',[eliteCyclopsMission]:'Elite Cyclops','two-headed-ogre':'Two-Headed Ogre',[eliteOgreMission]:'Elite Ogre',
-    'vortex-eye-beast':'Vortex Eye Beast',[eliteVortexMission]:'Elite Vortex',[fourfoldMission]:'Fourfold Challenge',[iceMission]:'Frostbound Expedition',[foundryMission]:'The Shattered Foundry'};
+    'vortex-eye-beast':'Vortex Eye Beast',[eliteVortexMission]:'Elite Vortex',[fourfoldMission]:'Fourfold Challenge',[iceMission]:'Frostbound Expedition',[eliteIceMission]:'Elite Frostbound',[foundryMission]:'The Shattered Foundry'};
   const fourfoldWeapons = {
     Warrior:['Greatsword','two-handed'],Paladin:['Mace','one-handed'],Ranger:['Bow','two-handed'],
     Rogue:['Dagger','one-handed'],Mage:['Staff','two-handed'],Sorcerer:['Scepter','one-handed'],Cleric:['Staff','two-handed']
@@ -2167,6 +2168,7 @@ const Game = (() => {
 
   function itemStats(item,hero) {
     if (!item) return {};
+    if (item.scalableEpic && item.scalableLegendary) {const level=itemLevel(item,hero);const base=item.scalableClass?weaponStats(level,item.type):weaponStats(level,scalableWeaponType(item,hero));if(base.power!==undefined)base.power=Math.round(base.power*5/4);if(base.defense!==undefined)base.defense=Math.round(base.defense*5/4);return base;}
     if (item.scalableEpic) {const level=itemLevel(item,hero);if(item.scalableClass)return weaponStats(level,item.type);if(isAdaptiveWeapon(item))return weaponStats(level,scalableWeaponType(item,hero));return Object.fromEntries(Object.entries(gearBase(item.slot,item.type,level)).map(([k,v])=>[k,Math.round(v*1.6)]));}
     if (isStonebackTankBlade(item)) {const {crit,speed,...base}=item.stats;return {...base,defense:1};}
     if (item.fourfoldGear) {
@@ -2240,7 +2242,7 @@ const Game = (() => {
     const kind=hero?.kind??item.scalableClass;
     if(!kind)return roleAllocation(item,undefined);
     const i=slots.indexOf(item.slot);if(i<0)return {};
-    const r=roleBudget.Epic,type=scalableWeaponType(item,hero),n=type==='two-handed'?2:1;
+    const r=item.scalableLegendary?roleBudget.Legendary:roleBudget.Epic,type=scalableWeaponType(item,hero),n=type==='two-handed'?2:1;
     const b={threatBonus:0,tauntBonus:0,manaRegen:0,energyRegen:0};
     if(kind==='Warrior'||kind==='Paladin'){b.threatBonus=r.threat[i]*n;b.tauntBonus=r.taunt[i]*n;}
     if(kind==='Paladin'||kind==='Cleric'||kind==='Mage'||kind==='Sorcerer')b.manaRegen=eternalRegen.mana[i]*n;
@@ -2460,11 +2462,11 @@ const Game = (() => {
 
   function acceptMission(state,mission=trollMission) {
     if (!Object.hasOwn(missions,mission) || state.mission || state.battle || state.loot.length || pendingReward(state) || missionStep(state)) return false;
-    if (mission === iceMission && !iceEligible(state)) return false;
+    if ((mission === iceMission || mission === eliteIceMission) && !iceEligible(state)) return false;
     if (mission === foundryMission && !foundryEligible(state)) return false;
     if (!regionalEligible(state,mission) || (mission === fourfoldMission && !fourfoldEligible(state))) return false;
     state.mission = mission;
-    if (mission === foundryMission || mission === iceMission) recordFoundryUnlock(state);
+    if (mission === foundryMission || mission === iceMission || mission === eliteIceMission) recordFoundryUnlock(state);
     state.notice = `Mission accepted: ${missions[mission]}.`;
     return true;
   }
@@ -2540,7 +2542,7 @@ const Game = (() => {
   ];
   function stonebackLesson(state,step=state.battle?.replayStep??missionStep(state)){
     if(!state.fullRoster)return undefined;
-    if(state.mission===iceMission&&iceRoute[step])return {name:iceScenes[step],hint:["Manage threat across four enemies.","Protect vulnerable heroes from Frost Wolves.","Control Ice Elementals and focus Glacier Golems.","Interrupt ice attacks.","Interrupt Frost Breath; equip Frost Resistance and guard if it resolves."][step],formation:iceRoute[step].map(name=>{const [hp,atk,def]=name==='Goblin Shaman'?(step===0?[190,62,13]:[270,75,16]):iceEnemies[name];return [name==='Goblin Shaman'?'shaman':name===iceDragon||name==='Juvenile Ice Dragon'?'boss':name==='Frost Wolf'?'slinker':name==='Ice Elemental'||name==='Living Blizzard'?'caster':'brute',name,hp,atk,def,name===iceDragon?'ice-dragon':name==='Juvenile Ice Dragon'?'ice-juvenile':undefined];})};
+    if((state.mission===iceMission||state.mission===eliteIceMission)&&iceRoute[step])return {name:iceScenes[step],hint:["Manage threat across four enemies.","Protect vulnerable heroes from Frost Wolves.","Control Ice Elementals and focus Glacier Golems.","Interrupt ice attacks.","Interrupt Frost Breath; equip Frost Resistance and guard if it resolves."][step],formation:iceRoute[step].map(name=>{const [rawHp,rawAtk,rawDef]=name==='Goblin Shaman'?(step===0?[190,62,13]:[270,75,16]):iceEnemies[name];const bossFoe=name===iceDragon||name==='Juvenile Ice Dragon';const eliteFoe=state.mission===eliteIceMission;const hp=eliteFoe?Math.round(rawHp*(bossFoe?1.2:1.3)):rawHp;const atk=eliteFoe?(bossFoe?Math.round(rawAtk*1.25):rawAtk+8):rawAtk;const def=eliteFoe&&!bossFoe?rawDef+2:rawDef;return [name==='Goblin Shaman'?'shaman':bossFoe?'boss':name==='Frost Wolf'?'slinker':name==='Ice Elemental'||name==='Living Blizzard'?'caster':'brute',name,hp,atk,def,name===iceDragon?'ice-dragon':name==='Juvenile Ice Dragon'?'ice-juvenile':undefined];})};
     if(state.mission===foundryMission&&foundryRoute[step])return {name:foundryScenes[step],hint:['Interrupt Furnace Repair.','Interrupt Marked Strike.','Attack the exposed Crucible.','Destroy valves to disable Pressure Blast.','Destroy both cores and interrupt Forge Sweep to break Forge Plating (immune) for two rounds.'][step],formation:foundryRoute[step].map(([name,hp,atk,def])=>{const variant=({'Furnace Tender':'foundry-tender','Slag Brute':'foundry-brute','Crucible A':'foundry-a','Crucible B':'foundry-b','Pressure Valve':'foundry-valve','Pressure Engine':'foundry-engine','Furnace Core':'foundry-core','Forge Colossus':'foundry-colossus'})[name];return [name===colossus?'boss':['Furnace Tender','Goblin Shaman'].includes(name)?'shaman':name==='Slag Skirmisher'?'slinker':'brute',name,hp,atk,def,variant];})};
     if(state.mission===fourfoldMission)return {name:'Fourfold Challenge',hint:'Coordinate interrupts, dispel Stone Armor, and break Twin Guard and Vortex Barrier while managing all four bosses.',formation:[['boss','Stoneback Troll',535,43,6],['boss','Cyclops Warlord',700,55,11,'cyclops'],['boss','Two-Headed Ogre',1050,76,16,'ogre'],['boss','Vortex Eye Beast',1450,94,21,'vortex'],['shaman','Goblin Shaman',335,48,13]]};
     if(state.mission==='vortex-eye-beast')return vortexLessons[step];
@@ -2579,9 +2581,14 @@ const Game = (() => {
     const lesson=stonebackLesson(state,step);
     const enemies = lesson ? stonebackFormation(lesson) : state.mission === foundryMission ? foundryRoute[step].map(([name,hp,attack,defense,speed]) => {
       return {name,hp,maxHp:hp,attack,defense,speed,boss:name === colossus};
-    }) : state.mission === iceMission ? iceRoute[step].map(name => {
-      const [hp,attack,defense,speed] = name==='Goblin Shaman'?(step===0?[190,62,13,3]:[270,75,16,3]):iceEnemies[name];
-      return {name,hp,maxHp:hp,attack,defense,speed,boss:name === iceDragon || name === 'Juvenile Ice Dragon'};
+    }) : (state.mission === iceMission || state.mission === eliteIceMission) ? iceRoute[step].map(name => {
+      const [rawHp,rawAttack,rawDefense,speed] = name==='Goblin Shaman'?(step===0?[190,62,13,3]:[270,75,16,3]):iceEnemies[name];
+      const bossEnemy = name === iceDragon || name === 'Juvenile Ice Dragon';
+      const eliteBoost = state.mission === eliteIceMission;
+      const hp = eliteBoost ? Math.round(rawHp*(bossEnemy?1.2:1.3)) : rawHp;
+      const attack = eliteBoost ? (bossEnemy?Math.round(rawAttack*1.25):rawAttack+8) : rawAttack;
+      const defense = eliteBoost && !bossEnemy ? rawDefense+2 : rawDefense;
+      return {name,hp,maxHp:hp,attack,defense,speed,boss:bossEnemy};
     }) : Array.from({length:number},(_,index) => {
       const isBoss = fourfold || (boss && index === 0);
       const type = fourfold ? challengeBosses[index] : encounter ? (boss ? (isBoss ? encounter.boss : encounter.support[index-1])
@@ -2749,11 +2756,19 @@ const Game = (() => {
     const names={Body:'Stoneback Eternal Coat',Head:'Cyclops Eternal Helm',Hands:'Ogre Eternal Gloves',Feet:'Vortex Eternal Boots',Legs:'Fourfold Eternal Leggings',Charm:'Foundry Eternal Charm'};
     return {name:names[slot],slot,type:'light',rarity:'Epic',scalableEpic:zone,stats:{},value:4};
   }
-  function validScalableEpic(item){const expected=scalableEpic(item.scalableEpic,item.scalableClass,item.slot==='Off Hand');return !!expected&&Object.keys(expected).every(k=>k==='stats'?Object.keys(item.stats).length===0:item[k]===expected[k])&&!item.region&&!item.fourfoldGear&&!item.fourfoldClass&&!item.iceClass&&!item.stonebackClass&&item.powerLevel===undefined&&item.roleStats===undefined&&(expected.scalableClass!==undefined||item.scalableClass===undefined);}
+  function scalableLegendary(mission,kind,shield=false){
+    const zone=eliteRegions[mission]??mission;
+    if(zone!==iceMission)return null;
+    if(kind===undefined&&!shield)return {name:'Legendary Frostbound Weapon',slot:'Main Hand',type:'adaptive',rarity:'Legendary',scalableEpic:zone,scalableLegendary:true,stats:{},value:7};
+    if(!Object.hasOwn(iceWeapons,kind)||shield&&kind!=='Paladin')return null;
+    const [name,type]=iceWeapons[kind];
+    return {name:'Legendary '+(shield?'Frostbound Oak Shield':name),slot:shield?'Off Hand':'Main Hand',type:shield?'shield':type,rarity:'Legendary',scalableEpic:zone,scalableClass:kind,scalableLegendary:true,stats:{},value:7};
+  }
+  function validScalableEpic(item){const expected=item.scalableLegendary?scalableLegendary(item.scalableEpic,item.scalableClass,item.slot==='Off Hand'):scalableEpic(item.scalableEpic,item.scalableClass,item.slot==='Off Hand');return !!expected&&Object.keys(expected).every(k=>k==='stats'?Object.keys(item.stats).length===0:item[k]===expected[k])&&!item.region&&!item.fourfoldGear&&!item.fourfoldClass&&!item.iceClass&&!item.stonebackClass&&item.powerLevel===undefined&&item.roleStats===undefined&&(expected.scalableClass!==undefined||item.scalableClass===undefined);}
   function campaignLoot(state,level,rng,final){const mission=state.mission,zone=eliteRegions[mission]??mission,region=regions[zone]?zone:undefined,elite=eliteRegions[mission]?mission:undefined;
     const regionalDrop=rarity=>{const item=drop(level,rng,region,false,elite,rarity);if(!region&&mission)item.name=(mission===fourfoldMission?'Fourfold Trial':mission===foundryMission?'Foundry':'Frostbound')+' '+item.name;return item;};
     if(!final)return rng()<.4?[regionalDrop(rng()<55/82?0:1)]:[];
-    const result=[regionalDrop(2)];if(rng()<.05){if(zone===iceMission)rng();const epic=scalableEpic(zone);if(epic)result.push(epic);}return result;
+    const result=[regionalDrop(2)];if(rng()<(zone===foundryMission?.25:.05)){if(zone===iceMission)rng();const epic=scalableEpic(zone);if(epic)result.push(epic);}if(mission===eliteIceMission){const legendary=scalableLegendary(zone);if(legendary)result.push(legendary);}return result;
   }
   const weaponHands = ['Main Hand','Off Hand'];
   function alternateWeaponHand(hero,item) {
@@ -3374,7 +3389,7 @@ const Game = (() => {
     const c={party:permanentHeroes(s).map(h=>({name:h.kind,gear:0})),level:s.partyLevel,enemyLevel:lesson?1:b.level,loadout:shield?'shield':'twohand',enemies:b.enemies.map(type),name:lesson?.name??'Stoneback integration encounter',seed,potions:s.potions??0,hpScale:lesson?.hpScale??100,atkScale:lesson?.atkScale??100,condition:'full'};
     const t=Tactical.makeState(c);t.resourceTransactions=[];
     t.heroes.forEach((h,i)=>{const a=s.heroes[i],v=totals(a);Object.assign(h,{max:v.hp,hp:Math.min(v.hp,a.hp),atk:v.attack+v.power,def:v.defense});const r=roleBonuses(a);h.threatBonus=r.threatBonus;h.tauntBonus=r.tauntBonus;h.regen=h.res==='Mana'?r.manaRegen:h.res==='Energy'?20+r.energyRegen:0;
-      if(s.mission===iceMission)h.frostResistance=Boolean(foundryAccessoryKey(a.gear.Charm));if(h.res==='Mana')h.resource=a.mana??100;});
+      if(s.mission===iceMission||s.mission===eliteIceMission)h.frostResistance=Boolean(foundryAccessoryKey(a.gear.Charm));if(h.res==='Mana')h.resource=a.mana??100;});
     for(let i=t.heroes.length;i<s.heroes.length;i++)attachTacticalCompanion(s,t,i);
     t.enemies.forEach((e,i)=>{const a=b.enemies[i];Object.assign(e,{name:lesson?.formation?a.name:lesson?e.name:a.name,hp:a.hp,max:a.maxHp,atk:a.attack,def:a.defense,...(a.tacticalVariant?{variant:a.tacticalVariant}:{})});});
     if(s.mission===fourfoldMission){t.enemies[3].castCD=1;}
@@ -3392,7 +3407,7 @@ const Game = (() => {
   function tacticalFinish(s,rng){const t=s.battle.tactical,report=JSON.parse(JSON.stringify({outcome:t.result,rounds:t.round,metrics:t.metrics,resources:t.resourceTransactions,heroes:t.heroes,enemies:t.enemies,seed:t.c.seed}));s.battle.enemies=s.battle.enemies.slice(0,s.battle.tacticalOriginalCount);const paidRevival=t.result==='Defeat'&&s.gold>=10;finish(s,rng);if(paidRevival)for(const h of s.heroes)if(h.classModel&&manaKinds.includes(h.kind))h.mana=100;s.lastReport.tactical=report;}
   function tacticalAuto(s,tactics={policy:'auto'},mistakes){const t=s.battle.tactical;let d;if(isCompanion(s.heroes[Tactical.actor(t)?.id])){const enemy=t.enemies.find(e=>e.hp&&!e.control);const h=Tactical.actor(t),target=h.name==='Goblin Shaman'&&!h.cd['Mending Chant']?t.heroes.filter(x=>x.hp&&x.hp/x.max<.8).sort((a,b)=>a.hp/a.max-b.hp/b.max)[0]:null;d=h.mendingTarget!==undefined?{action:'Wait'}:target?{action:'Mending Chant',allyId:target.id}:{action:enemy?'Attack':'Wait',enemyId:enemy?.id};}else d=Tactical.labDecision(t,tactics);if(tactics.mistakeRate&&!isCompanion(s.heroes[Tactical.actor(t)?.id])){if(!mistakes)throw Error('Mistake telemetry required');d=Tactical.labImperfect(t,tactics,d,mistakes);}return tacticalAct(s,d.action,d.enemyId,d.allyId);}
 
-  return {scalableEpic,validScalableEpic,isAdaptiveWeapon,scalableWeaponType,eternalRoleStats,campaignLoot,stonebackWeapon,epicRewardClass,validEpicRoleStats,canTownService,onFarm,stonebackProgression,tacticalProgression,tacticalName,stonebackLesson,roleStatKeys,roleStatLabels,itemRoleStats,roleBonuses,manaKinds,tacticalEligible,tacticalStart,tacticalActions,tacticalValid,tacticalAct,tacticalAuto,labBenchmark:Tactical.LAB,classes,slots,stats,labels,totals,living,average,create,order,start,drop,drops,
+  return {scalableEpic,scalableLegendary,validScalableEpic,isAdaptiveWeapon,scalableWeaponType,eternalRoleStats,campaignLoot,stonebackWeapon,epicRewardClass,validEpicRoleStats,canTownService,onFarm,stonebackProgression,tacticalProgression,tacticalName,stonebackLesson,roleStatKeys,roleStatLabels,itemRoleStats,roleBonuses,manaKinds,tacticalEligible,tacticalStart,tacticalActions,tacticalValid,tacticalAct,tacticalAuto,labBenchmark:Tactical.LAB,classes,slots,stats,labels,totals,living,average,create,order,start,drop,drops,
     restriction,conflict,alternateWeaponHand,equip,unequip,personalBag,planGearTransfer,transferGear,damage,advance,act,rest,buyPotion,usePotion,canUsePotion,potionPrice,potionHealing,canReplay,cleanLegacyCampaign,
     restoreMission,acceptMission,completeMission,missions,ogreMove,dodgePercent,fourfoldMission,
     iceMission,iceScenes,iceDragon,iceEligible,iceRewardChoices,claimIceReward,itemStats,itemLevel,isTemperedWard,foundryAccessoryKey,
@@ -3400,7 +3415,7 @@ const Game = (() => {
     foundryRewards,claimFoundryReward,pendingReward,foundryWarning,
     permanentHeroes,sharedProgress,validPartyProgress,awardPartyXp,reserveRoster,canSwapRoster,planRosterChange,planRosterSwap:(state,activeIndex,reserveIndex)=>planRosterChange(state,"swap",activeIndex,reserveIndex),changeRoster,swapRoster,equipReserveFromBag,
     auraKinds,paladinCasters,validAuraChoices,defaultAuras,switchAura,battleTotals,
-    newCampaign,legacyCampaign,defaultLineup,legacyClasses,classProfiles,classProfile,rosterCount,recruitClasses,eliteTrollMission,eliteCyclopsMission,eliteOgreMission,eliteVortexMission,campaignHelperKind,battleHeroes,regions,regionalLevel,regionalEligible,regionalItem,migrateRegionalGear,fourfoldBosses,fourfoldEligible,fourfoldDrops,
+    newCampaign,legacyCampaign,defaultLineup,legacyClasses,classProfiles,classProfile,rosterCount,recruitClasses,eliteTrollMission,eliteCyclopsMission,eliteOgreMission,eliteVortexMission,eliteIceMission,campaignHelperKind,battleHeroes,regions,regionalLevel,regionalEligible,regionalItem,migrateRegionalGear,fourfoldBosses,fourfoldEligible,fourfoldDrops,
     fourfoldMinimumLevel,fourfoldWeapon,claimFourfoldWeapon,fourfoldChoices,claimFourfoldChoice,validFourfoldGear,fourfoldShieldItem,xpUnits,heroXpUnits,
     partyHeroes,isCompanion,dominateKinds,dominateTargets,dominatedCombatant,animalKinds,stallOwners,manageAnimal,charmTargets,charmChance,animalCombatant};
 })();
@@ -5309,7 +5324,7 @@ function zoneActionMarkup(zoneId) {
   const otherMission = state.mission && missionBase(state.mission) !== zoneId;
   const requirement = campaignRequirement(missionId,missionIsElite(missionId) ? zoneId : undefined);
   const step = activeMission && missionId !== Game.fourfoldMission ? Game.missionStep(state) : 0;
-  const sceneNames = missionId === Game.iceMission ? Game.iceScenes : missionId === Game.foundryMission ? Game.foundryScenes : null;
+  const sceneNames = missionId === Game.iceMission || missionId === Game.eliteIceMission ? Game.iceScenes : missionId === Game.foundryMission ? Game.foundryScenes : null;
   const actionLabel = activeMission
     ? missionId === Game.fourfoldMission ? 'Face all four bosses'
       : sceneNames ? 'Enter ' + sceneNames[step]
@@ -5399,10 +5414,10 @@ function foundryScreen(missionId,activeMission) {
 function frostboundScreen(missionId,activeMission) {
   const notice = state.notice ? `<p class="home-notice" role="status">${escapeText(state.notice)}</p>` : '';
   return `<section class="emberwood-hub zone-hub frostbound-home" data-scene="outpost">
-    <div class="home-branding"><div class="home-brand-mark">AETHERVALE</div><div class="home-region-title-row"><h1 id="zone-map-title">Frostbound Expedition</h1>${button('Back to Emberwood','map')}</div><p class="home-region-progress">${activeMission ? 'Active mission' : 'Zone map'} · Normal route</p>${notice}</div>
+    <div class="home-branding"><div class="home-brand-mark">AETHERVALE</div><div class="home-region-title-row"><h1 id="zone-map-title">Frostbound Expedition</h1>${button('Back to Emberwood','map')}</div><p class="home-region-progress">${activeMission ? 'Active mission' : 'Zone map'} · ${missionIsElite(missionId) ? 'Elite' : 'Normal'} route</p>${notice}</div>
     ${hubToolbarMarkup(true)}
     ${frostboundMap(missionId)}
-    <div class="stoneback-footer"><div class="stoneback-mode"><p class="stoneback-hint">Dragon sighted near the lair · Select a stop to fight or replay.</p></div>${zoneActionMarkup(Game.iceMission)}</div>
+    <div class="stoneback-footer"><div class="stoneback-mode">${zoneModeMarkup(Game.iceMission)}<p class="stoneback-hint">Dragon sighted near the lair · Select a stop to fight or replay.</p></div>${zoneActionMarkup(Game.iceMission)}</div>
   </section>`;
 }
 
@@ -5494,7 +5509,7 @@ function tacticalScreen(){
  const actionButton=n=>{const a=Tactical.AB[n],cd=h?.cd[n]||0,cost=n==='Charm'?0:a?.cost||0,ready=active&&validAction(n),label=(cost?cost+' '+h.res:n==='Potion'?t.potions+' left':'Free')+(cd?' · CD '+cd:''),desc=n==='Charm'?'Attempt existing animal acquisition.':a?.desc||'';const interruptReady=ready&&a?.target==='cast'&&t.enemies.some(x=>x.hp&&x.cast);const clsAttr=[selection===n?'primary':'',interruptReady?'interrupt-ready':''].filter(Boolean).join(' ');return `<button type="button" data-command="action" data-value="${escapeText(n)}" title="${escapeText(desc+(ready?'':' · Not currently available'))}" ${clsAttr?`class="${clsAttr}" `:''}aria-pressed="${selection===n}" ${ready?'':'disabled'}><span>${escapeText(n)}</span><small>${escapeText(label)}</small></button>`;};
  const casts=t.enemies.filter(e=>e.hp&&e.cast);const interruptAction=actions.find(n=>Tactical.AB[n]?.target==='cast'&&validAction(n));const castStrip=`<div class="tactical-cast-strip ${casts.length?'has-cast':''}" aria-label="Prepared enemy casts">${casts.length?casts.map(e=>`<span>${e.cast.name==='Frost Breath'?'❄ ':''}⚠ ${escapeText(e.cast.name.toUpperCase())} INCOMING — ${escapeText(e.name)}${e.control?' (paused)':''} · ${interruptAction?`Interrupt with ${escapeText(interruptAction)}, or Guard`:'Guard / Defend'}</span>`).join(' · '):'<span>No prepared enemy casts</span>'}</div>`;
  const order=t.heroes.slice(t.turn).filter(x=>x.hp>0).map(x=>`<span class="${x.id===h?.id?'now':''}">${x.id===h?.id?'Now · ':''}${escapeText(heroName(x))}</span>`).join('');
- return `<section class="battle-home tactical-home${casts.length?' has-prepared-cast':''}" aria-label="Tactical combat"${autoBattle?' data-auto-running':''}><header class="tactical-top"><div class="tactical-top-scale"><div class="battle-heading"><p class="notice">${lesson?escapeText(lesson.name.toUpperCase()):'STONEBACK'} · ROUND ${t.round} · ${t.potions} potions</p><h1>${t.result?escapeText(t.result):h?escapeText(heroName(h))+'’s turn':'Enemy phase'}</h1></div><div class="tactical-order" aria-label="Remaining turns">${order}<span class="enemy-phase">Enemy phase</span></div>${castStrip}${autoBattle?'<button type="button" id="top-stop-button" class="primary" data-command="auto">Stop Auto Battle</button>':''}</div></header><div class="tactical-field"><section class="tactical-side" style="flex-grow:${t.enemies.length||1}"><h2>Enemies · Threat</h2><div class="grid combat" data-combat-row="enemy">${t.enemies.map((e,i)=>unit(e,i,false)).join('')}</div></section><section class="tactical-side" style="flex-grow:${t.heroes.length||1}"><h2>Party · Resources</h2><div class="grid combat" data-combat-row="hero">${t.heroes.map((e,i)=>unit(e,i,true)).join('')}</div></section></div><section class="tactical-commands"><div class="tactical-dock-scale"><p class="tactical-command-title">${h?escapeText(heroName(h))+' · '+escapeText(h.name)+' · '+h.res+' '+h.resource+'/100':'Battle resolving'}</p><div class="combat-buttons tactical-buttons">${actions.map(actionButton).join('')}${button('Cancel','cancel','',{disabled:!selection})}${button(autoBattle?'Stop Auto':'Auto Battle','auto')}</div><p role="status" class="tactical-prompt" title="${escapeText(selection?Tactical.AB[selection]?.desc||'Choose target':'Select an action.')}">${selection?escapeText(selection)+' · choose '+(allyTarget?'ally':'enemy')+' · '+escapeText(Tactical.AB[selection]?.desc||''):autoBattle?'Basic attacks running':lesson?escapeText(lesson.hint):'Choose an ability. Gold outline = valid target.'}</p></div></section><details class="panel battle-log"><summary>Battle log · ${b.log.length} entries</summary><ul class="log">${b.log.slice(-32).reverse().map(x=>'<li>'+escapeText(x)+'</li>').join('')}</ul></details></section>`;
+ return `<section class="battle-home tactical-home${casts.length?' has-prepared-cast':''}" aria-label="Tactical combat"${autoBattle?' data-auto-running':''}><header class="tactical-top"><div class="tactical-top-scale"><div class="battle-heading"><p class="notice">${lesson?escapeText(lesson.name.toUpperCase()):'STONEBACK'} · ROUND ${t.round} · ${t.potions} potions</p><h1>${t.result?escapeText(t.result):h?escapeText(heroName(h))+'’s turn':'Enemy phase'}</h1></div><div class="tactical-order" aria-label="Remaining turns">${order}<span class="enemy-phase">Enemy phase</span></div>${castStrip}${autoBattle?'<button type="button" id="top-stop-button" class="primary" data-command="auto">Stop Auto</button>':''}</div></header><div class="tactical-field"><section class="tactical-side" style="flex-grow:${t.enemies.length||1}"><h2>Enemies · Threat</h2><div class="grid combat" data-combat-row="enemy">${t.enemies.map((e,i)=>unit(e,i,false)).join('')}</div></section><section class="tactical-side" style="flex-grow:${t.heroes.length||1}"><h2>Party · Resources</h2><div class="grid combat" data-combat-row="hero">${t.heroes.map((e,i)=>unit(e,i,true)).join('')}</div></section></div><section class="tactical-commands"><div class="tactical-dock-scale"><p class="tactical-command-title">${h?escapeText(heroName(h))+' · '+escapeText(h.name)+' · '+h.res+' '+h.resource+'/100':'Battle resolving'}</p><div class="combat-buttons tactical-buttons">${actions.map(actionButton).join('')}${button('Cancel','cancel','',{disabled:!selection})}${button(autoBattle?'Stop Auto':'Auto Battle','auto')}</div><p role="status" class="tactical-prompt" title="${escapeText(selection?Tactical.AB[selection]?.desc||'Choose target':'Select an action.')}">${selection?escapeText(selection)+' · choose '+(allyTarget?'ally':'enemy')+' · '+escapeText(Tactical.AB[selection]?.desc||''):autoBattle?'Basic attacks running':lesson?escapeText(lesson.hint):'Choose an ability. Gold outline = valid target.'}</p></div></section><details class="panel battle-log"><summary>Battle log · ${b.log.length} entries</summary><ul class="log">${b.log.slice(-32).reverse().map(x=>'<li>'+escapeText(x)+'</li>').join('')}</ul></details></section>`;
 }
 
 function battleScreen() {
@@ -6564,7 +6579,8 @@ const eliteMissionByZone = {
   'stoneback-troll':Game.eliteTrollMission,
   'cyclops-warlord':Game.eliteCyclopsMission,
   'two-headed-ogre':Game.eliteOgreMission,
-  'vortex-eye-beast':Game.eliteVortexMission
+  'vortex-eye-beast':Game.eliteVortexMission,
+  [Game.iceMission]:Game.eliteIceMission
 };
 const zoneTitles = {
   'stoneback-troll':'Stoneback Territory',
@@ -6594,7 +6610,7 @@ const zoneStopNames = {
   [Game.iceMission]:Game.iceScenes
 };
 function missionBase(id) {
-  return ({[Game.eliteTrollMission]:'stoneback-troll',[Game.eliteCyclopsMission]:'cyclops-warlord',[Game.eliteOgreMission]:'two-headed-ogre',[Game.eliteVortexMission]:'vortex-eye-beast'})[id] ?? id;
+  return ({[Game.eliteTrollMission]:'stoneback-troll',[Game.eliteCyclopsMission]:'cyclops-warlord',[Game.eliteOgreMission]:'two-headed-ogre',[Game.eliteVortexMission]:'vortex-eye-beast',[Game.eliteIceMission]:Game.iceMission})[id] ?? id;
 }
 function missionIsElite(id) {
   return Object.values(eliteMissionByZone).includes(id);
