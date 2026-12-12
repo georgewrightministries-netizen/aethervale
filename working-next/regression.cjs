@@ -7688,3 +7688,33 @@ test('Elite Frostbound tactical formation carries the scaled dragon and route st
   const normal=mk(false);normal.wins=4;
   assert.deepEqual(plain(G.stonebackLesson(normal).formation),[['boss','Adult Ice Dragon',4100,86,24,'ice-dragon']]);
 });
+
+test('Elite Frostbound runs in the tactical battle layer with the scaled dragon',()=>{
+  let s=tacticalParty(); s.mission=G.eliteIceMission; s.wins=4;
+  assert.ok(G.tacticalProgression(s)); assert.ok(G.tacticalEligible(s));
+  assert.ok(G.tacticalStart(s,undefined,undefined,218)); assert.ok(s.battle.tactical);
+  const dragon=s.battle.tactical.enemies.find(e=>e.name==='Adult Ice Dragon');
+  assert.ok(dragon); assert.equal(dragon.max,4920); assert.equal(dragon.atk,108); assert.equal(dragon.def,24);
+  assert.ok(dragon.threat && typeof dragon.threat==='object');
+});
+
+test('Elite Frostbound fallback battle keeps the ice scene and location',()=>{
+  const st=heroes('Warrior','Paladin','Ranger','Mage'); st.foundryUnlocked=true; st.campaignClears=[G.iceMission];
+  assert.ok(G.acceptMission(st,G.eliteIceMission)); st.wins=4; assert.ok(G.start(st));
+  const page=browser(JSON.stringify(st));
+  assert.match(page.root.innerHTML,/data-scene="ice-4"/);
+  assert.match(page.root.innerHTML,/ICE DRAGON LAIR · ROUND/);
+});
+
+test('Auto stop controls are pinned: top-band button at desktop sizes, fixed battle button in the old-generation screen',()=>{
+  assert.match(html,/#top-stop-button\{position:absolute;top:6px;right:150px;height:36px/);
+  assert.match(html,/#top-stop-button\{grid-area:rail;position:static;top:auto;right:auto;/);
+  assert.match(html,/#battle-stop-button\{position:fixed;right:16px;bottom:16px/);
+  assert.match(html,/\.battle-home:not\(\.tactical-home\)\[data-auto-running\] \.combat-buttons button\[data-command="auto"\]\{visibility:hidden\}/);
+  assert.match(html,/\.tactical-dock-scale button\[data-command="auto"\]\{visibility:hidden\}/);
+  const state=scenario('Rogue',2); const page=browser(JSON.stringify(state));
+  assert.doesNotMatch(page.root.innerHTML,/id="battle-stop-button"/);
+  page.click('auto');
+  assert.match(page.root.innerHTML,/id="battle-stop-button"/);
+  assert.match(page.root.innerHTML,/Stop Auto Battle/);
+});

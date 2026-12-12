@@ -1360,16 +1360,16 @@ body:has(.starting-roster){height:100dvh;min-height:0;overflow:hidden;display:fl
    the v0.245 fixed bottom bar and its 64px layout shrink are gone; while auto
    battle runs, a Stop Auto Battle button rides the top band as a right rail
    (compact landscape only — elsewhere the dock's own Stop Auto serves). */
-#top-stop-button{display:none}
+.tactical-home .tactical-top{position:relative}#top-stop-button{position:absolute;top:6px;right:150px;height:36px;min-width:118px;padding:0 16px;font-size:12.8px;font-weight:700;white-space:nowrap;z-index:5}
 @media(orientation:landscape) and (max-height:500px) and (max-width:1100px){
 .tactical-home .tactical-top-scale .battle-heading{grid-area:heading;min-width:0}
 .tactical-home .tactical-top-scale .tactical-order{grid-area:order;min-width:0}
 .tactical-home .tactical-top-scale .tactical-cast-strip{grid-area:strip;min-width:0}
-.tactical-home .tactical-top-scale #top-stop-button{grid-area:rail;display:block;height:48px;align-self:start;margin-top:4px;min-width:118px;padding:0 16px;font-size:17px;font-weight:700;white-space:nowrap}
+.tactical-home .tactical-top-scale #top-stop-button{grid-area:rail;position:static;top:auto;right:auto;display:block;height:48px;align-self:start;margin-top:4px;min-width:118px;padding:0 16px;font-size:17px;font-weight:700;white-space:nowrap}
 }
 /* v0.245: reserve a dedicated, viewport-anchored Stop Auto Battle dock only while auto runs. */
 #auto-stop-dock{display:none;position:fixed;left:0;right:0;bottom:0;z-index:44;height:calc(64px + env(safe-area-inset-bottom,0px));padding:6px max(12px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));align-items:center;justify-content:flex-end;background:#15221f;border-top:1px solid #8b754c}
-#auto-stop-button{width:min(240px,100%);height:52px;min-height:52px;flex:none;touch-action:manipulation;white-space:nowrap;font-size:16px}
+#auto-stop-button{width:min(240px,100%);height:52px;min-height:52px;flex:none;touch-action:manipulation;white-space:nowrap;font-size:16px} /* Desktop auto-stop stability (2026-12-12): while auto runs, the stop control is pinned and the in-row auto buttons keep their boxes but hide. */ #battle-stop-button{position:fixed;right:16px;bottom:16px;z-index:46;width:min(240px,60vw);height:52px;min-height:52px;font-size:16px;font-weight:700;white-space:nowrap} .battle-home:not(.tactical-home)[data-auto-running] .combat-buttons button[data-command="auto"]{visibility:hidden} @media(orientation:portrait), (min-height:501px), (min-width:1101px){ .battle-home[data-auto-running] .tactical-dock-scale button[data-command="auto"]{visibility:hidden} }
 
 
 .battle-home[data-auto-running]{height:100%}
@@ -1919,7 +1919,7 @@ const Game = (() => {
   }
   // Hero level/XP fields mirror the authoritative party pool for existing stat accessors.
   const stonebackProgression = s => s.fullRoster&&[trollMission,eliteTrollMission].includes(s.mission);
-  const tacticalProgression = s => stonebackProgression(s)||(s.fullRoster&&['cyclops-warlord',eliteCyclopsMission,'two-headed-ogre',eliteOgreMission,'vortex-eye-beast',eliteVortexMission,fourfoldMission,foundryMission,iceMission].includes(s.mission));
+  const tacticalProgression = s => stonebackProgression(s)||(s.fullRoster&&['cyclops-warlord',eliteCyclopsMission,'two-headed-ogre',eliteOgreMission,'vortex-eye-beast',eliteVortexMission,fourfoldMission,foundryMission,iceMission,eliteIceMission].includes(s.mission));
   function awardPartyXp(state,xp) {
     const before = state.partyLevel;
     state.partyXp += xp;
@@ -5448,7 +5448,7 @@ function zoneScreen() {
 
 function map() {
   const step = Game.missionStep(state);
-  const route = state.mission === Game.iceMission ? Game.iceScenes : state.mission === Game.foundryMission ? Game.foundryScenes : null;
+  const route = state.mission === Game.iceMission || state.mission === Game.eliteIceMission ? Game.iceScenes : state.mission === Game.foundryMission ? Game.foundryScenes : null;
   const activeBase = state.mission ? missionBase(state.mission) : null;
   const missionName = state.mission ? Game.missions[state.mission] : '';
   const regionProgress = state.mission
@@ -5516,7 +5516,7 @@ function battleScreen() {
   if(state.battle.tactical)return tacticalScreen();
   const battle = state.battle;
   const fourfold = state.mission === Game.fourfoldMission;
-  const ice = state.mission === Game.iceMission;
+  const ice = state.mission === Game.iceMission || state.mission === Game.eliteIceMission;
   const step = battle.replayStep ?? Game.missionStep(state);
   const foundry = state.mission === Game.foundryMission;
   const location = ice ? Game.iceScenes[step] : foundry ? Game.foundryScenes[step] : 'Emberwood';
@@ -5600,7 +5600,7 @@ function battleScreen() {
   const cancelButton = button('Cancel target','cancel','',{disabled:!canAct || !selection});
   const autoButton = button(autoBattle ? 'Stop Auto' : 'Auto Battle','auto','',{primary:autoBattle});
 
-  return `<section class="battle-home" aria-label="Full-screen combat"${autoBattle?' data-auto-running':''}><div class="battle-top"><div class="battle-heading"><p class="notice">${location.toUpperCase()} · ROUND ${battle.round}</p><h1>${hero ? `${escapeText(hero.name)}’s turn` : turn?.side === 'enemy' && battle.enemies[turn.index].hp ? 'Enemy turn' : 'Resolving action'}</h1></div>
+  return `<section class="battle-home" aria-label="Full-screen combat"${autoBattle?' data-auto-running':''}>${autoBattle?'<button type="button" id="battle-stop-button" class="primary" data-command="auto">Stop Auto Battle</button>':''}<div class="battle-top"><div class="battle-heading"><p class="notice">${location.toUpperCase()} · ROUND ${battle.round}</p><h1>${hero ? `${escapeText(hero.name)}’s turn` : turn?.side === 'enemy' && battle.enemies[turn.index].hp ? 'Enemy turn' : 'Resolving action'}</h1></div>
     <div class="battle-aura-group">${battleAuraControls(battle)}</div><p class="battle-notice" role="status">${escapeText(state.notice || '')}</p>
     ${turnOrderStrip(battle,livingEnemies.length > 0)}</div>
     <div class="battlefield" data-scene="${scene}" aria-label="${ice || foundry ? location : 'Illustrated Emberwood battlefield'}">
@@ -6437,7 +6437,7 @@ function merchantScreen() {
   const roster = bagRoster(), hero = roster[merchantHeroIndex] ?? roster[0];
   renderedGearPreview = merchantPreviewMarkup(hero);
   const reserveLabel = merchantHeroIndex >= Game.partyHeroes(state).length ? ' · Reserve' : '';
-  const header = utilityHubHeader('Merchant',button('Back to Emberwood','map')+(Game.tacticalProgression(state)?button(state.mission===Game.iceMission?'Resume Frostbound':state.mission===Game.foundryMission?'Resume Foundry':state.mission===Game.fourfoldMission?'Resume Fourfold':['vortex-eye-beast',Game.eliteVortexMission].includes(state.mission)?'Resume Vortex':['two-headed-ogre',Game.eliteOgreMission].includes(state.mission)?'Resume Ogre':['cyclops-warlord',Game.eliteCyclopsMission].includes(state.mission)?'Resume Cyclops':'Resume Stoneback','open-zone',state.mission===Game.iceMission?Game.iceMission:state.mission===Game.foundryMission?Game.foundryMission:state.mission===Game.fourfoldMission?Game.fourfoldMission:['vortex-eye-beast',Game.eliteVortexMission].includes(state.mission)?'vortex-eye-beast':['two-headed-ogre',Game.eliteOgreMission].includes(state.mission)?'two-headed-ogre':['cyclops-warlord',Game.eliteCyclopsMission].includes(state.mission)?'cyclops-warlord':'stoneback-troll'):''),`<strong>${escapeText(hero.name)}</strong> · ${hero.kind}${reserveLabel}`);
+  const header = utilityHubHeader('Merchant',button('Back to Emberwood','map')+(Game.tacticalProgression(state)?button([Game.iceMission,Game.eliteIceMission].includes(state.mission)?'Resume Frostbound':state.mission===Game.foundryMission?'Resume Foundry':state.mission===Game.fourfoldMission?'Resume Fourfold':['vortex-eye-beast',Game.eliteVortexMission].includes(state.mission)?'Resume Vortex':['two-headed-ogre',Game.eliteOgreMission].includes(state.mission)?'Resume Ogre':['cyclops-warlord',Game.eliteCyclopsMission].includes(state.mission)?'Resume Cyclops':'Resume Stoneback','open-zone',[Game.iceMission,Game.eliteIceMission].includes(state.mission)?Game.iceMission:state.mission===Game.foundryMission?Game.foundryMission:state.mission===Game.fourfoldMission?Game.fourfoldMission:['vortex-eye-beast',Game.eliteVortexMission].includes(state.mission)?'vortex-eye-beast':['two-headed-ogre',Game.eliteOgreMission].includes(state.mission)?'two-headed-ogre':['cyclops-warlord',Game.eliteCyclopsMission].includes(state.mission)?'cyclops-warlord':'stoneback-troll'):''),`<strong>${escapeText(hero.name)}</strong> · ${hero.kind}${reserveLabel}`);
   return `<div class="merchant-workbench" data-merchant-tab="${merchantTab}">${state.notice ? `<p class="merchant-notice notice" role="status">${escapeText(state.notice)}</p>` : ''}${header}<div class="merchant-tabs" role="group" aria-label="Merchant view"><button type="button" data-command="merchant-tab" data-value="provisions" aria-pressed="${merchantTab==='provisions'}">Provisions</button><button type="button" data-command="merchant-tab" data-value="gear" aria-pressed="${merchantTab==='gear'}">Sell gear</button></div><div class="merchant-layout utility-two-column">
     <section class="panel utility-panel service-card">
       <div class="utility-service-intro">
@@ -6474,7 +6474,7 @@ function innScreen() {
   const needsRecovery = party.filter(hero=>hero.hp < Game.totals(hero).hp || (hero.mana??100)<100).length;
   const restState = !Game.canTownService(state) ? (state.mission&&!Game.tacticalProgression(state)?'Finish or abandon your active mission before resting.':'Finish combat and collect rewards before resting.') :
     state.gold < 5 ? 'You need 5 gold to rest.' : 'A full rest restores the active party to maximum HP and Mana for 5 gold.';
-  const header = utilityHubHeader('Emberwood Inn',button('Back to Emberwood','map')+(Game.tacticalProgression(state)?button(state.mission===Game.iceMission?'Resume Frostbound':state.mission===Game.foundryMission?'Resume Foundry':state.mission===Game.fourfoldMission?'Resume Fourfold':['vortex-eye-beast',Game.eliteVortexMission].includes(state.mission)?'Resume Vortex':['two-headed-ogre',Game.eliteOgreMission].includes(state.mission)?'Resume Ogre':['cyclops-warlord',Game.eliteCyclopsMission].includes(state.mission)?'Resume Cyclops':'Resume Stoneback','open-zone',state.mission===Game.iceMission?Game.iceMission:state.mission===Game.foundryMission?Game.foundryMission:state.mission===Game.fourfoldMission?Game.fourfoldMission:['vortex-eye-beast',Game.eliteVortexMission].includes(state.mission)?'vortex-eye-beast':['two-headed-ogre',Game.eliteOgreMission].includes(state.mission)?'two-headed-ogre':['cyclops-warlord',Game.eliteCyclopsMission].includes(state.mission)?'cyclops-warlord':'stoneback-troll'):''),'',`EMBERWOOD · ${state.gold} GOLD`,'',false);
+  const header = utilityHubHeader('Emberwood Inn',button('Back to Emberwood','map')+(Game.tacticalProgression(state)?button([Game.iceMission,Game.eliteIceMission].includes(state.mission)?'Resume Frostbound':state.mission===Game.foundryMission?'Resume Foundry':state.mission===Game.fourfoldMission?'Resume Fourfold':['vortex-eye-beast',Game.eliteVortexMission].includes(state.mission)?'Resume Vortex':['two-headed-ogre',Game.eliteOgreMission].includes(state.mission)?'Resume Ogre':['cyclops-warlord',Game.eliteCyclopsMission].includes(state.mission)?'Resume Cyclops':'Resume Stoneback','open-zone',[Game.iceMission,Game.eliteIceMission].includes(state.mission)?Game.iceMission:state.mission===Game.foundryMission?Game.foundryMission:state.mission===Game.fourfoldMission?Game.fourfoldMission:['vortex-eye-beast',Game.eliteVortexMission].includes(state.mission)?'vortex-eye-beast':['two-headed-ogre',Game.eliteOgreMission].includes(state.mission)?'two-headed-ogre':['cyclops-warlord',Game.eliteCyclopsMission].includes(state.mission)?'cyclops-warlord':'stoneback-troll'):''),'',`EMBERWOOD · ${state.gold} GOLD`,'',false);
   return `<div class="inn-workbench">${header}
     <p class="inn-notice notice" role="status">${escapeText(state.notice || 'Rest and recover between Stoneback encounters or between missions.')}</p>
     <div class="inn-layout">
