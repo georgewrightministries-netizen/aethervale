@@ -3060,7 +3060,8 @@ test('The selected-item comparison follows its row across sort changes, and Salv
   page.click('party');
   page.click('bag','3');
   page.change('bag-sort','rarity');
-  assert.match(page.root.innerHTML,/id="bag-item-title"[^>]*>Rare Rare Hood/);
+  assert.match(page.root.innerHTML,/id="bag-item-title"[^>]*>Rare Hood/);
+  assert.doesNotMatch(page.root.innerHTML,/Rare Rare Hood/);
   assert.match(page.root.innerHTML,/Salvage · 5 gold/);
   page.click('salvage');
   assert.equal(page.state().gold,15);
@@ -3200,6 +3201,42 @@ test('An exported elite windup campaign imports cleanly',async()=>{
   page.gameClick('backup-switch');
   assert.equal(page.state().mission,G.eliteIceMission);
   assert.equal(page.state().battle.iceWindup,true);
+});
+
+test('An exported elite Legendary choice imports cleanly',async()=>{
+  const state=heroes('Warrior','Paladin','Ranger','Mage');
+  state.heroes.forEach(h=>{h.level=28;h.hp=G.totals(h).hp;});
+  state.foundryUnlocked=true;state.campaignClears=[G.iceMission];
+  assert.ok(G.acceptMission(state,G.eliteIceMission));
+  for(let step=0;step<5;step++){G.start(state);state.battle.enemies.forEach(e=>e.hp=0);G.advance(state,()=>.99);}
+  assert.equal(state.iceLegendaryPending,true);
+  state.bag.push(...state.loot.splice(0));
+  const spare=downloadFrom(browser(JSON.stringify(state))).payload;
+  const page=browser(JSON.stringify(heroes('Rogue')));
+  page.openGame();
+  await page.chooseSave(spare);
+  assert.match(page.dialog.innerHTML,/Save &amp; Load/);
+  page.gameClick('backup-switch');
+  assert.equal(page.state().mission,G.eliteIceMission);
+  assert.equal(page.state().iceLegendaryPending,true);
+});
+
+test('A Legendary choice filed under the wrong mission is not a valid save',async()=>{
+  const state=heroes('Warrior','Paladin','Ranger','Mage');
+  state.heroes.forEach(h=>{h.level=28;h.hp=G.totals(h).hp;});
+  state.foundryUnlocked=true;state.campaignClears=[G.iceMission];
+  assert.ok(G.acceptMission(state,G.eliteIceMission));
+  for(let step=0;step<5;step++){G.start(state);state.battle.enemies.forEach(e=>e.hp=0);G.advance(state,()=>.99);}
+  assert.equal(state.iceLegendaryPending,true);
+  state.bag.push(...state.loot.splice(0));
+  const good=downloadFrom(browser(JSON.stringify(state))).payload;
+  const tampered=JSON.parse(good);tampered.campaign.mission=G.iceMission;
+  const page=browser(JSON.stringify(heroes('Rogue')));
+  const before=page.raw();
+  page.openGame();
+  await page.chooseSave(JSON.stringify(tampered));
+  assert.match(page.dialog.innerHTML,/not a valid Aethervale save/);
+  assert.equal(page.raw(),before);
 });
 
 test('Frostbound finale loot saves one class weapon choice',async()=>{
@@ -7663,16 +7700,49 @@ test('Elite Frostbound route scales regulars and both dragons; Normal route unch
   assert.deepEqual([nd.hp,nd.attack,nd.defense],[4100,86,24]);
 });
 
-test('Elite dragon kill drops a guaranteed scalable Legendary weapon and no second reward picker',()=>{
+test('Elite dragon kill offers a Legendary weapon choice instead of dropping the adaptive form',()=>{
   const state=heroes('Warrior','Paladin','Ranger','Mage');state.heroes.forEach(h=>{h.level=28;h.hp=G.totals(h).hp;});state.foundryUnlocked=true;state.campaignClears=[G.iceMission];
   assert.ok(G.acceptMission(state,G.eliteIceMission));
   for(let step=0;step<5;step++){G.start(state);assert.ok(state.battle);state.battle.enemies.forEach(e=>e.hp=0);G.advance(state,()=>.99);}
   assert.equal(state.iceRewardPending,undefined);
-  assert.deepEqual(plain(state.loot.map(i=>i.rarity)),['Rare','Legendary']);
-  const weapon=state.loot[1];
-  assert.equal(weapon.name,'Legendary Frostbound Weapon');assert.equal(weapon.type,'adaptive');
-  assert.ok(G.isAdaptiveWeapon(weapon));assert.ok(G.validScalableEpic(weapon));
-  state.bag.push(...state.loot.splice(0));G.completeMission(state);assert.equal(state.mission,undefined);
+  assert.equal(state.iceLegendaryPending,true);
+  assert.deepEqual(plain(state.loot.map(i=>i.rarity)),['Rare']);
+  state.bag.push(...state.loot.splice(0));G.completeMission(state);
+  assert.equal(state.mission,G.eliteIceMission);
+  assert.deepEqual(plain(G.iceLegendaryChoices(state).map(c=>c.kind)),['Warrior','Paladin','Ranger','Mage','PaladinShield','Adaptive']);
+  assert.equal(G.claimIceLegendary(state,'Nope'),false);
+  assert.equal(G.claimIceLegendary(state,'Mage'),true);
+  assert.equal(state.iceLegendaryPending,undefined);
+  const weapon=state.bag.at(-1);
+  assert.equal(weapon.rarity,'Legendary');assert.equal(weapon.scalableClass,'Mage');
+  assert.ok(weapon.name.startsWith('Legendary '));assert.notEqual(weapon.name,'Legendary Frostbound Weapon');
+  assert.ok(G.validScalableEpic(weapon));
+  assert.equal(state.mission,undefined);
+});
+
+test('Legendary scalable presentation: single rarity in the name, orange treatment, class art, blizzard frame',()=>{
+  const state=heroes('Mage','Warrior');
+  state.bag.push(G.scalableLegendary(G.iceMission),G.scalableEpic(G.iceMission));
+  const page=browser(JSON.stringify(state));
+  page.click('party');
+  page.click('bag','0');
+  const dialog=page.root.innerHTML;
+  assert.match(dialog,/Legendary Frostbound Weapon/);
+  assert.doesNotMatch(dialog,/Legendary Legendary/);
+  assert.match(dialog,/scalable-legendary-name/);
+  assert.match(dialog,/ice-weapon-mage/);
+  assert.match(dialog,/data-element-effect="blizzard"/);
+  page.click('close-bag-item');
+  page.click('bag','1');
+  const epicDialog=page.root.innerHTML;
+  assert.match(epicDialog,/Epic Eternal Frostbound Weapon/);
+  assert.match(epicDialog,/scalable-epic-name/);
+  assert.match(epicDialog,/data-element-effect="blizzard"/);
+  assert.match(html,/\.scalable-legendary-name\{/);
+  assert.match(html,/\.scalable-legendary-border,\.scalable-legendary-art\{/);
+  assert.match(html,/\.loot-element-frame>\.scalable-legendary-art\{width:100%/);
+  assert.match(html,/\.loot-element-frame:has\(>\.scalable-epic-art,>\.scalable-legendary-art\)\{width:min\(100%,9rem\)/);
+  assert.match(html,/#bag-transfer-form select\{width:min\(100%,18rem\)\}/);
 });
 
 test('Foundry Eternal Charm rolls at 5 percent like every scalable epic',()=>{
