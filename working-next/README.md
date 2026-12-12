@@ -99,7 +99,7 @@ George claimed the adaptive Legendary, handed it to his Warrior, and it resolved
 - Three pre-existing tests updated for the intended behavior change (role package for a shield-carrying Warrior; the equip-conflict test now asserts the pairing plus a plain two-hander still conflicting; the ×1.25 curve test asserts the paired 48/60 values, then the unpaired 96/120 with the shield removed). Regression 518/518; negative controls bite (flip reverted → 4 failures; blade branch removed → the forms test fails). One build stumble: an apostrophe in the new choice-screen prose ("Warrior's") broke the JS string and the suite's compile — reworded; check new prose strings for apostrophes.
 - Chromium-verified: the choice screen renders 8 cards with the blade/shield art and orange names; a level-32 shield-carrying Warrior's bag dialog prices the adaptive at 68 power with only his sword moving to the bag. Pilot: build-dock-pilot/Aethervale-v0258-pilot.html; screenshots legendary-choice-v2.png, adaptive-paired-v1.png. George approved ("mount it") and it SHIPPED as v0.258 on 2026-12-12 (mounted, cache v70; release build-v0258/: 18,278,179 bytes, MD5 4314001570fa319777169ee86cd21247, SHA-256 fc2e8cd5c06394b1f06a89d760cee07ed176e67d92bb062cd233c2f6b9a75feb; regression 518/518 on working copy and release file; live MD5s hosted d385ee58592039260de42848b6f33be3, guest 55e4e4243e431830aa745ab6f71e780d, download = release MD5; GitHub tag v0.258 = remote main 523afd8e1b068ee35c7770d21852b553bf8e9ef5, read-back verified 36/36 blob SHAs).
 
-## Boss Rush — built in working copy Dec 12, 2026 (awaiting George's pilot pass; would ship as v0.259)
+## Boss Rush — SHIPPED as v0.259 Dec 12, 2026 (cache v71; GitHub tag v0.259 = 52538ba978c3382c070125b57722ab4bd6b9976b, read-back verified 40/40)
 
 George's design, revised by him: the batch is the BOSS FIGHT ONLY, and it
 exists only where the party has already farmed the boss. A Boss Rush panel
@@ -142,3 +142,12 @@ and a salvage click persisting to the save. Pilot:
 build-dock-pilot/Aethervale-v0259-pilot.html; evidence in
 build-dock-pilot/rush-panel-1600.png and rush-results-1600.png, driver
 boss-rush-check.mjs, fixtures via gen-rush-fixtures.cjs.
+
+**Panel fix — SHIPPED as v0.260 Dec 12, 2026 (cache v72):** George's
+live screenshot showed the panel at 1028px on a 1000px screen with
+eleven farm rows, swallowing the footer and squeezing the map. The
+panel is now a flex column capped at min(42vh, 470px) with the header
+pinned and the rows scrolling inside (.boss-rush-rows); measured after:
+panel 420px, footer 452px. Patch: patch-boss-rush-panel-fix.py.
+Fixture law learned: decodeCampaign requires partyXp >=
+20*(partyLevel-1) with hero xp === partyXp.

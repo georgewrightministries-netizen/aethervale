@@ -1387,6 +1387,9 @@ body:has(.starting-roster){height:100dvh;min-height:0;overflow:hidden;display:fl
 .battle-home[data-auto-running]{height:100%}
 
 @media(max-width:650px){#auto-stop-button{width:100%}}
+ .boss-rush-panel{display:flex;flex-direction:column;flex:1 1 340px;max-width:540px;max-height:min(42vh,470px);overflow:hidden}
+ .boss-rush-rows{overflow-y:auto;min-height:0;overscroll-behavior:contain}
+ .boss-rush-row{padding:.35rem 0;border-top:1px solid rgba(255,255,255,.08)}
 </style>
 <header class="game-header">
   <div class="brand">AETHERVALE</div>
@@ -6915,7 +6918,7 @@ function battleReport(report) {
     const buttons = [5,10,25].map(n => button('Run ×'+n,'boss-rush',mission+':'+n,{disabled:!trial.ready})).join('');
     return `<div class="boss-rush-row"><strong>${escapeText(name)}</strong><p class="muted">${escapeText(verdict)}</p><div class="actions">${buttons}</div></div>`;
   }).join('');
-  return html+(rows || '<p class="muted">Clear a boss mission to unlock its Boss Rush.</p>')+'</section>';
+  return html+'<div class="boss-rush-rows">'+(rows || '<p class="muted">Clear a boss mission to unlock its Boss Rush.</p>')+'</div></section>';
  }
  function bossRushClaimScreen() {
   return '<p class="notice">BOSS RUSH · BANKED LEGENDARY</p><h1>Choose your Legendary weapon or shield</h1>'+
