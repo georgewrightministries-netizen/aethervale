@@ -7920,3 +7920,150 @@ test('Legendary Warrior blade and shield forms claim, validate, and round-trip',
   const fakeBlade={...blade,type:'two-handed'};
   assert.equal(G.validScalableEpic(fakeBlade),false);
 });
+
+const rushRng = seed => () => (seed = seed*1664525+1013904223 >>> 0)/4294967296;
+const rushParty = (level,kinds = ['Warrior','Paladin','Cleric','Mage']) => {
+  const state = heroes(...kinds);
+  for (const hero of state.heroes) { hero.level = level; hero.hp = G.totals(hero).hp; }
+  return state;
+};
+
+test('Boss Rush covers every single-boss mission except the Fourfold and gates on farm status', () => {
+  const state = rushParty(20);
+  assert.equal(G.bossRushMissions.includes(G.fourfoldMission),false);
+  for (const m of [G.iceMission,G.eliteIceMission,G.foundryMission,'stoneback-troll','cyclops-warlord'])
+    assert.ok(G.bossRushMissions.includes(m),m);
+  assert.equal(G.bossRushFarm(state,'stoneback-troll'),false);
+  assert.equal(G.bossRushTrial(state,'stoneback-troll'),null);
+  state.regionalBossClears = ['stoneback-troll'];
+  assert.equal(G.bossRushFarm(state,'stoneback-troll'),true);
+  assert.equal(G.bossRushFarm(state,G.iceMission),false);
+  state.campaignClears = [G.iceMission];
+  assert.equal(G.bossRushFarm(state,G.iceMission),true);
+  assert.equal(G.bossRushFarm(state,G.fourfoldMission),false);
+});
+
+test('The Boss Rush playbook defends the Heavy Swing target and the Slag Brute mark', () => {
+  const state = rushParty(24);
+  assert.ok(G.acceptMission(state,'cyclops-warlord'));
+  state.wins = 4; G.start(state);
+  assert.ok(state.battle.enemies.some(e => e.name === 'Cyclops Warlord'));
+  state.battle.heavySwingTarget = 1;
+  assert.equal(G.bossRushPlaybook(state,1)[0],'Defend');
+  assert.notEqual(G.bossRushPlaybook(state,0)[0],'Defend');
+  delete state.battle.heavySwingTarget;
+  state.battle.foundryMark = 2;
+  assert.equal(G.bossRushPlaybook(state,2)[0],'Defend');
+});
+
+test('A Boss Rush step banks the boss loot in the pool and leaves the state clean', () => {
+  const state = rushParty(28);
+  state.regionalBossClears = ['stoneback-troll'];
+  const out = G.bossRushStep(state,'stoneback-troll',rushRng(7));
+  assert.equal(out.victory,true);
+  assert.ok(state.bossRushPool.length >= 1);
+  assert.ok(state.bossRushPool.some(item => item.rarity === 'Rare'));
+  assert.equal(state.bossRushSummary.runs,1);
+  assert.equal(state.bossRushSummary.items,state.bossRushPool.length);
+  assert.equal(state.mission,undefined);
+  assert.equal(state.battle,null);
+  assert.equal(state.loot.length,0);
+});
+
+test('The trial is deterministic, leaves the real state untouched, and only opens for a dominant party', () => {
+  const strong = rushParty(28);
+  strong.regionalBossClears = ['stoneback-troll'];
+  const winsBefore = strong.wins;
+  const trial = G.bossRushTrial(strong,'stoneback-troll');
+  assert.equal(trial.wins,20);
+  assert.ok(trial.avgHp >= 60);
+  assert.equal(trial.ready,true);
+  assert.deepEqual(G.bossRushTrial(strong,'stoneback-troll'),trial);
+  assert.equal(strong.wins,winsBefore);
+  assert.equal(strong.bossRushPool,undefined);
+  const weak = rushParty(2);
+  weak.campaignClears = [G.iceMission];
+  const weakTrial = G.bossRushTrial(weak,G.iceMission);
+  assert.ok(weakTrial.wins < 20);
+  assert.equal(weakTrial.ready,false);
+});
+
+test('An Elite Boss Rush banks the Legendary as a claim instead of interrupting', () => {
+  const state = rushParty(36);
+  for (const hero of state.heroes) {
+    hero.gear['Main Hand'] = G.scalableLegendary(G.iceMission,hero.kind);
+    hero.gear.Charm = JSON.parse(JSON.stringify(G.foundryRewards.ward));
+    hero.hp = G.totals(hero).hp;
+  }
+  state.campaignClears = [G.iceMission];
+  state.foundryUnlocked = true;
+  const out = G.bossRushStep(state,G.eliteIceMission,rushRng(99));
+  assert.equal(out.victory,true);
+  assert.equal(out.legendary,true);
+  assert.equal(state.bossRushLegendary,1);
+  assert.equal(state.iceLegendaryPending,undefined);
+  assert.equal(state.mission,undefined);
+  const bagBefore = state.bag.length;
+  assert.equal(G.claimBossRushLegendary(state,'Adaptive'),true);
+  assert.equal(state.bossRushLegendary,0);
+  assert.equal(state.bag.length,bagBefore+1);
+  assert.ok(G.validScalableEpic(state.bag[state.bag.length-1]));
+  assert.equal(G.claimBossRushLegendary(state,'Adaptive'),false);
+});
+
+test('Pooled loot keeps to the bag and salvages for its value in gold', () => {
+  const state = rushParty(28);
+  state.regionalBossClears = ['stoneback-troll'];
+  G.bossRushStep(state,'stoneback-troll',rushRng(11));
+  assert.ok(state.bossRushPool.length >= 1);
+  const goldBefore = state.gold, value = state.bossRushPool[0].value ?? 1;
+  assert.equal(G.bossRushSalvage(state,0),true);
+  assert.equal(state.gold,goldBefore+value);
+  G.bossRushStep(state,'stoneback-troll',rushRng(12));
+  const bagBefore = state.bag.length, pooled = state.bossRushPool.length;
+  assert.ok(pooled >= 1);
+  assert.equal(G.bossRushKeep(state,0),true);
+  assert.equal(state.bag.length,bagBefore+1);
+  G.bossRushSalvageAll(state);
+  assert.equal(state.bossRushPool.length,0);
+  G.bossRushStep(state,'stoneback-troll',rushRng(13));
+  G.bossRushKeepAll(state);
+  assert.equal(state.bossRushPool.length,0);
+  assert.equal(G.bossRushKeep(state,0),false);
+});
+
+test('A Boss Rush wipe stops the batch cleanly with the mission abandoned', () => {
+  const state = rushParty(2);
+  state.campaignClears = [G.iceMission];
+  const out = G.bossRushStep(state,G.iceMission,rushRng(5));
+  assert.equal(out.victory,false);
+  assert.equal(state.battle,null);
+  assert.equal(state.mission,undefined);
+  assert.equal(state.bossRushPool,undefined);
+});
+
+test('Boss Rush pool, banked Legendary and summary survive save export and import, while a forged pool item is rejected', async () => {
+  const state = rushParty(28);
+  state.regionalBossClears = ['stoneback-troll'];
+  const out = G.bossRushStep(state,'stoneback-troll',rushRng(21));
+  assert.equal(out.victory,true);
+  state.bossRushLegendary = 2;
+  const pooled = state.bossRushPool.length;
+  const spare = downloadFrom(browser(JSON.stringify(state))).payload;
+  const page = browser(JSON.stringify(heroes('Rogue')));
+  page.openGame();
+  await page.chooseSave(spare);
+  assert.match(page.dialog.innerHTML,/Save &amp; Load/);
+  page.gameClick('backup-switch');
+  assert.equal(page.state().bossRushPool.length,pooled);
+  assert.equal(page.state().bossRushLegendary,2);
+  assert.equal(page.state().bossRushSummary.runs,1);
+  const tampered = JSON.parse(spare);
+  tampered.campaign.bossRushPool = [{name:42}];
+  const page2 = browser(JSON.stringify(heroes('Rogue')));
+  const before = page2.raw();
+  page2.openGame();
+  await page2.chooseSave(JSON.stringify(tampered));
+  assert.match(page2.dialog.innerHTML,/not a valid Aethervale save/);
+  assert.equal(page2.raw(),before);
+});

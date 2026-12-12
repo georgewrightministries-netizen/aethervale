@@ -2255,6 +2255,128 @@ const Game = (() => {
   }
 
 
+    const bossRushMissions = Object.keys(missions).filter(id => id !== fourfoldMission);
+  function bossRushFarm(state,mission) {
+    if (!bossRushMissions.includes(mission)) return false;
+    return (state.campaignClears ?? []).includes(mission) || (state.regionalBossClears ?? []).includes(mission);
+  }
+  function bossRushPlaybook(state,index) {
+    const battle = state.battle, hero = state.heroes[index];
+    const foes = living(battle.enemies);
+    const byHp = foes.slice().sort((a,b) => battle.enemies[a].hp-battle.enemies[b].hp);
+    const weakest = byHp[0];
+    if (battle.heavySwingTarget === index || battle.foundryMark === index) return ['Defend',[]];
+    let target = weakest;
+    const named = name => foes.find(i => battle.enemies[i].name === name);
+    const tender = named('Furnace Tender'), core = named('Furnace Core'),
+      valve = named('Pressure Valve'), colossusFoe = named('Forge Colossus');
+    if (tender !== undefined || core !== undefined || valve !== undefined || colossusFoe !== undefined)
+      target = tender ?? core ?? valve ?? colossusFoe ?? weakest;
+    if (battle.vortexPulseRemaining > 0) { const beast = named('Vortex Eye Beast'); if (beast !== undefined) target = beast; }
+    if (isCompanion(hero) || hero.dominated || !classes[hero.kind] || (battle.ready[index] ?? 0) > battle.round)
+      return ['Attack',[target]];
+    const ability = classes[hero.kind][4];
+    if (ability === 'Heal') {
+      const ally = living(state.heroes).slice()
+        .sort((a,b) => state.heroes[a].hp/battleTotals(state,a).hp-state.heroes[b].hp/battleTotals(state,b).hp)[0];
+      return state.heroes[ally].hp < battleTotals(state,ally).hp*.7 ? ['Heal',[ally]] : ['Attack',[target]];
+    }
+    if (ability === 'Oathshield') {
+      const fraction = a => state.heroes[a].hp/battleTotals(state,a).hp;
+      const ally = living(state.heroes).slice().sort((a,b) => fraction(a)-fraction(b))[0];
+      return [fraction(ally) <= .5 ? 'Mending Touch' : 'Oathshield',[ally]];
+    }
+    if (ability === 'Twin Shot') return [ability,[target,byHp[1] ?? target]];
+    return [ability, ability === 'Fireball' ? [] : [target]];
+  }
+  function driveBossBattle(state,rng) {
+    let guard = 0;
+    while (state.battle && guard++ < 8000) {
+      const battle = state.battle;
+      if (battle.tactical) { if (tacticalAuto(state)) return false; continue; }
+      if (!battle.prepared) { advance(state,rng); continue; }
+      const turn = battle.queue[battle.cursor];
+      if (!turn) { advance(state,rng); continue; }
+      if (turn.side === 'hero' && state.heroes[turn.index]?.hp > 0) {
+        const [action,targets] = bossRushPlaybook(state,turn.index);
+        try { act(state,action,targets,rng); } catch { advance(state,rng); }
+      } else advance(state,rng);
+    }
+    return !state.battle;
+  }
+  const bossRushTotalXp = state => 10*(state.partyLevel ?? 1)*((state.partyLevel ?? 1)-1)+(state.partyXp ?? 0);
+  function bossRushStep(state,mission,rng = Math.random) {
+    if (!bossRushMissions.includes(mission) || state.mission || state.battle || state.loot.length || pendingReward(state))
+      return {victory:false,error:'unavailable'};
+    const noticeBefore = state.notice;
+    if (!acceptMission(state,mission)) return {victory:false,error:'unavailable'};
+    const goldBefore = state.gold, xpBefore = bossRushTotalXp(state);
+    state.wins += (4-missionStep(state)+5) % 5;
+    for (const hero of state.heroes) hero.hp = totals(hero).hp;
+    start(state);
+    if (!state.battle) { abandonMission(state); state.notice = noticeBefore; return {victory:false,error:'start'}; }
+    if (!driveBossBattle(state,rng)) return {victory:false,error:'stuck'};
+    const victory = Boolean(state.lastReport?.victory);
+    let swept = 0, legendary = false;
+    if (victory) {
+      const pool = state.bossRushPool ??= [];
+      swept = state.loot.length;
+      pool.push(...state.loot); state.loot = [];
+      if (state.iceLegendaryPending) {
+        delete state.iceLegendaryPending;
+        state.bossRushLegendary = (state.bossRushLegendary ?? 0)+1; legendary = true;
+      }
+      const summary = state.bossRushSummary ??= {runs:0,gold:0,xp:0,items:0};
+      summary.runs++; summary.items += swept;
+      summary.gold += state.gold-goldBefore; summary.xp += bossRushTotalXp(state)-xpBefore;
+      completeMission(state);
+    } else if (canAbandonMission(state)) abandonMission(state);
+    state.notice = noticeBefore;
+    const hpPct = Math.round(100*state.heroes.reduce((n,h) => n+h.hp,0)
+      /Math.max(1,state.heroes.reduce((n,h) => n+totals(h).hp,0)));
+    return {victory,loot:swept,legendary,hpPct};
+  }
+  function bossRushTrial(state,mission) {
+    if (!bossRushFarm(state,mission)) return null;
+    let seed = 987654321;
+    const rng = () => { seed = seed+0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed>>>15,1 | seed);
+      t = t+Math.imul(t ^ t>>>7,61 | t) ^ t; return ((t ^ t>>>14) >>> 0)/4294967296; };
+    let wins = 0, hpSum = 0;
+    for (let n = 0; n < 20; n++) {
+      const out = bossRushStep(JSON.parse(JSON.stringify(state)),mission,rng);
+      if (out.victory) { wins++; hpSum += out.hpPct; }
+    }
+    const avgHp = wins ? Math.round(hpSum/wins) : 0;
+    return {wins,avgHp,ready:wins === 20 && avgHp >= 60};
+  }
+  function bossRushKeep(state,index) {
+    const pool = state.bossRushPool ?? [];
+    if (!Number.isInteger(index) || index < 0 || index >= pool.length) return false;
+    state.bag.push(pool.splice(index,1)[0]); return true;
+  }
+  function bossRushSalvage(state,index) {
+    const pool = state.bossRushPool ?? [];
+    if (!Number.isInteger(index) || index < 0 || index >= pool.length) return false;
+    state.gold += pool[index].value ?? 1; pool.splice(index,1); return true;
+  }
+  function bossRushKeepAll(state) {
+    const pool = state.bossRushPool ?? [];
+    state.bag.push(...pool); pool.length = 0;
+  }
+  function bossRushSalvageAll(state) {
+    const pool = state.bossRushPool ?? [];
+    for (const item of pool) state.gold += item.value ?? 1;
+    pool.length = 0;
+  }
+  function claimBossRushLegendary(state,kind) {
+    if (!(state.bossRushLegendary > 0) || state.battle) return false;
+    const choice = iceLegendaryChoices(state).find(entry => entry.kind === kind);
+    if (!choice || !choice.item) return false;
+    state.bag.push(choice.item);
+    state.bossRushLegendary--;
+    state.notice = 'Claimed '+choice.item.name+'.';
+    return true;
+  }
   const roleStatKeys=['threatBonus','tauntBonus','manaRegen','energyRegen'];
   const roleStatLabels=['Threat generation %','Taunt power %','Mana / round','Energy / round'];
   const manaKinds=['Cleric','Paladin','Mage','Sorcerer'];
@@ -3453,7 +3575,7 @@ const Game = (() => {
   return {scalableEpic,scalableLegendary,validScalableEpic,isAdaptiveWeapon,scalableWeaponType,eternalRoleStats,campaignLoot,stonebackWeapon,epicRewardClass,validEpicRoleStats,canTownService,onFarm,stonebackProgression,tacticalProgression,tacticalName,stonebackLesson,roleStatKeys,roleStatLabels,itemRoleStats,roleBonuses,manaKinds,tacticalEligible,tacticalStart,tacticalActions,tacticalValid,tacticalAct,tacticalAuto,labBenchmark:Tactical.LAB,classes,slots,stats,labels,totals,living,average,create,order,start,drop,drops,
     restriction,conflict,alternateWeaponHand,equip,unequip,personalBag,planGearTransfer,transferGear,damage,advance,act,rest,buyPotion,usePotion,canUsePotion,potionPrice,potionHealing,canReplay,cleanLegacyCampaign,
     restoreMission,acceptMission,completeMission,missions,ogreMove,dodgePercent,fourfoldMission,
-    iceMission,iceScenes,iceDragon,iceEligible,iceRewardChoices,claimIceReward,iceLegendaryChoices,claimIceLegendary,itemStats,itemLevel,isTemperedWard,foundryAccessoryKey,
+    iceMission,iceScenes,iceDragon,iceEligible,iceRewardChoices,claimIceReward,iceLegendaryChoices,claimIceLegendary,bossRushMissions,bossRushFarm,bossRushTrial,bossRushStep,bossRushPlaybook,bossRushKeep,bossRushSalvage,bossRushKeepAll,bossRushSalvageAll,claimBossRushLegendary,itemStats,itemLevel,isTemperedWard,foundryAccessoryKey,
     missionStep,canAbandonMission,abandonMission,foundryMission,foundryScenes,foundryEligible,foundryFourfoldSlots,recordFoundryUnlock,
     foundryRewards,claimFoundryReward,pendingReward,foundryWarning,
     permanentHeroes,sharedProgress,validPartyProgress,awardPartyXp,reserveRoster,canSwapRoster,planRosterChange,planRosterSwap:(state,activeIndex,reserveIndex)=>planRosterChange(state,"swap",activeIndex,reserveIndex),changeRoster,swapRoster,equipReserveFromBag,
@@ -3769,6 +3891,8 @@ let renamingPet = null;
 let reportOpen = false;
 let confirmingAbandon = false;
 let confirmingRunRest = false;
+let bossRushOpen = false; let bossRushSession = null; let bossRushClaimView = false;
+let bossRushWiped = false; const bossRushTrialCache = new Map();
 let selectedZone = null;
 let zoneMode = 'normal';
 
@@ -4930,6 +5054,9 @@ function decodeCampaign(text) {
         campaign.mission !== Game.iceMission || campaign.battle !== null || campaign.wins <= (campaign.missionResetWins ?? 0) || Game.missionStep(campaign))) ||
       (campaign.iceLegendaryPending !== undefined && (campaign.iceLegendaryPending !== true ||
         campaign.mission !== Game.eliteIceMission || campaign.battle !== null || campaign.wins <= (campaign.missionResetWins ?? 0) || Game.missionStep(campaign))) ||
+      (campaign.bossRushPool !== undefined && !items(campaign.bossRushPool)) ||
+      (campaign.bossRushLegendary !== undefined && !count(campaign.bossRushLegendary)) ||
+      (campaign.bossRushSummary !== undefined && !(record(campaign.bossRushSummary) && count(campaign.bossRushSummary.runs) && count(campaign.bossRushSummary.gold) && count(campaign.bossRushSummary.xp) && count(campaign.bossRushSummary.items))) ||
       (campaign.regionalBossClears !== undefined && (!Array.isArray(campaign.regionalBossClears) ||
         !campaign.regionalBossClears.every(id => Game.fourfoldBosses.includes(id)) ||
         new Set(campaign.regionalBossClears).size !== campaign.regionalBossClears.length)) ||
@@ -5511,7 +5638,7 @@ function map() {
       <div class="home-region-title-row"><h1>Emberwood</h1><span class="home-region-progress">${escapeText(missionPrompt)}</span></div>
       ${stateNotice}
     </div>
-    <div class="home-footer">${worldMapFooter(regionProgress)}${missionControls}${Game.canReplay(state,0)?'<details class="panel"><summary>Repeat Battle</summary><div class="actions">'+Array.from({length:step},(_,i)=>button('Repeat Battle '+(i+1),'repeat-battle',i)).join('')+'</div></details>':''}</div>
+    <div class="home-footer">${worldMapFooter(regionProgress)}${missionControls}${bossRushMapSection()}${Game.canReplay(state,0)?'<details class="panel"><summary>Repeat Battle</summary><div class="actions">'+Array.from({length:step},(_,i)=>button('Repeat Battle '+(i+1),'repeat-battle',i)).join('')+'</div></details>':''}</div>
     ${hubToolbarMarkup(true)}
     ${confirmingAbandon ? abandonMissionControls() : ''}
     ${worldCampaignMap(regionProgress)}</section>`;
@@ -6768,7 +6895,66 @@ function battleReport(report) {
     '</div></section>';
 }
 
-function render(keepPartyPreview=false) {
+ function bossRushTrialFor(mission) {
+  const fingerprint = mission+'|'+state.heroes.map(h => h.kind+':'+h.level+':'+
+    Object.values(h.gear).map(i => i?.name ?? '-').join(',')).join('|');
+  if (!bossRushTrialCache.has(fingerprint)) bossRushTrialCache.set(fingerprint, Game.bossRushTrial(state,mission));
+  return bossRushTrialCache.get(fingerprint);
+ }
+ function bossRushMapSection() {
+  if (!state || state.battle || state.loot.length || Game.pendingReward(state)) return '';
+  const poolCount = (state.bossRushPool ?? []).length, legendary = state.bossRushLegendary ?? 0;
+  let html = '<section class="panel boss-rush-panel"><h2>Boss Rush</h2>';
+  if (poolCount || legendary) html += `<p class="muted">${poolCount} pooled item${poolCount === 1 ? '' : 's'}${legendary ? ` · ${legendary} Legendary choice${legendary === 1 ? '' : 's'} waiting` : ''}</p><div class="actions">${button('Review Boss Rush loot','boss-rush-open','',{primary:true})}</div>`;
+  if (state.mission) return html+'<p class="muted">Finish the current mission to run a Boss Rush.</p></section>';
+  const hints = {'Frostbound Expedition':'Frost Breath downs heroes without Frost Resistance.','Elite Frostbound':'Frost Breath downs heroes without Frost Resistance.','Cyclops Warlord':'Heavy Swing must be weathered by its target.','Elite Cyclops':'Heavy Swing must be weathered by its target.','The Shattered Foundry':'Cores, valves and the Tender decide this fight.','Vortex Eye Beast':'The Vortex Pulse must be burned down before it fires.','Elite Vortex':'The Vortex Pulse must be burned down before it fires.'};
+  const rows = Game.bossRushMissions.filter(m => Game.bossRushFarm(state,m)).map(mission => {
+    const trial = bossRushTrialFor(mission), name = Game.missions[mission];
+    const verdict = trial.ready ? `Trial: 20/20 · ${trial.avgHp}% health — Boss Rush ready`
+      : `Trial: ${trial.wins}/20${trial.wins ? ` · ${trial.avgHp}% health` : ''} — not ready${hints[name] ? ' · '+hints[name] : ''}`;
+    const buttons = [5,10,25].map(n => button('Run ×'+n,'boss-rush',mission+':'+n,{disabled:!trial.ready})).join('');
+    return `<div class="boss-rush-row"><strong>${escapeText(name)}</strong><p class="muted">${escapeText(verdict)}</p><div class="actions">${buttons}</div></div>`;
+  }).join('');
+  return html+(rows || '<p class="muted">Clear a boss mission to unlock its Boss Rush.</p>')+'</section>';
+ }
+ function bossRushClaimScreen() {
+  return '<p class="notice">BOSS RUSH · BANKED LEGENDARY</p><h1>Choose your Legendary weapon or shield</h1>'+
+    '<p>Each banked choice comes from an Elite dragon kill during a Boss Rush. Claim one form — it goes into the Bag and scales with its eligible wearer.</p>'+
+    '<div class="grid ice-rewards">'+Game.iceLegendaryChoices(state).map(({kind,item}) =>
+      '<section class="card"><div class="ice-reward-art ice-weapon-'+(kind === 'PaladinShield' ? 'paladin-shield' : kind === 'WarriorBlade' ? 'warrior-blade' : kind === 'WarriorShield' ? 'warrior-shield' : kind === 'Adaptive' ? 'warrior' : kind === 'Cleric' ? 'mage' : kind.toLowerCase())+' '+itemRarityClass(item)+'" data-element-frame aria-hidden="true">'+elementFrame(itemFrameEffect(item))+'</div>'+
+      '<h2 class="'+itemRarityClass(item)+epicNameClass(item)+'">'+escapeText(itemName(item))+'</h2><p>'+gearModifiers(item)+'</p>'+
+      button(kind === 'PaladinShield' ? 'Claim Paladin shield' : kind === 'WarriorBlade' ? 'Claim Warrior blade' : kind === 'WarriorShield' ? 'Claim Warrior shield' : kind === 'Adaptive' ? 'Claim adaptive weapon' : 'Claim '+kind+' weapon','claim-boss-rush-legendary',kind,{primary:true})+'</section>').join('')+
+    '</div><div class="actions">'+button('Back to Boss Rush loot','boss-rush-back')+'</div>';
+ }
+ function bossRushScreen() {
+  if (bossRushClaimView && (state.bossRushLegendary ?? 0) > 0) return bossRushClaimScreen();
+  const summary = state.bossRushSummary ?? {runs:0,gold:0,xp:0,items:0};
+  const pool = state.bossRushPool ?? [], legendary = state.bossRushLegendary ?? 0;
+  if (bossRushSession) return `<section class="panel boss-rush-results"><p class="notice">BOSS RUSH · ${escapeText(Game.missions[bossRushSession.mission]).toUpperCase()}</p><h1>Running…</h1><p>${bossRushSession.done} of ${bossRushSession.total} runs complete · ${pool.length} items pooled${legendary ? ` · ${legendary} Legendary banked` : ''}</p><p class="muted">Gold +${summary.gold} · XP +${summary.xp}</p><div class="actions">${button('Stop after this run','boss-rush-stop','',{primary:true})}</div></section>`;
+  const rows = pool.map((item,index) => `<section class="card boss-rush-item"><h2 class="${itemRarityClass(item)}${epicNameClass(item)}">${escapeText(itemName(item))}</h2><p>${gearModifiers(item)}</p><p class="muted">Salvage ${item.value ?? 1} gold</p><div class="actions">${button('Keep','boss-rush-keep',String(index),{primary:true})}${button('Salvage','boss-rush-salvage',String(index))}</div></section>`).join('');
+  return `<section class="panel boss-rush-results"><p class="notice">BOSS RUSH</p><h1>${summary.runs} run${summary.runs === 1 ? '' : 's'} · Gold +${summary.gold} · XP +${summary.xp}</h1>`+
+    (bossRushWiped ? '<p class="muted">The batch stopped on a defeat — the party was revived in Emberwood. Everything pooled before the fall is yours.</p>' : '')+
+    (legendary ? `<p>You banked ${legendary} Legendary choice${legendary === 1 ? '' : 's'} from Elite dragon kills.</p><div class="actions">${button('Claim a Legendary','boss-rush-claim-view','',{primary:true})}</div>` : '')+
+    (pool.length ? `<div class="actions">${button('Keep all','boss-rush-keep-all')}${button('Salvage all','boss-rush-salvage-all')}</div><div class="grid">${rows}</div>` : '<p class="muted">The loot pool is empty.</p>')+
+    `<div class="actions">${button('Done','boss-rush-done','',{primary:true})}</div></section>`;
+ }
+ function stepBossRush() {
+  if (!bossRushSession || bossRushSession.stateRef !== state) { bossRushSession = null; return; }
+  const out = Game.bossRushStep(state,bossRushSession.mission);
+  if (out.error === 'stuck') {
+    bossRushSession = null; bossRushOpen = false;
+    state.notice = 'Boss Rush stopped — that battle needs your hand.';
+    save(); render(); return;
+  }
+  if (out.error) { bossRushSession = null; state.notice = 'Boss Rush could not start.'; save(); render(); return; }
+  if (!out.victory) { bossRushSession = null; bossRushWiped = true; save(); render(); return; }
+  bossRushSession.done++;
+  save();
+  if (bossRushSession.stop || bossRushSession.done >= bossRushSession.total) { bossRushSession = null; render(); return; }
+  render();
+  bossRushSession.timer = setTimeout(stepBossRush,500);
+ }
+ function render(keepPartyPreview=false) {
   syncMusic();
   if (!keepPartyPreview) closePartyPreview();
   const battle = state?.battle;
@@ -6795,7 +6981,7 @@ function render(keepPartyPreview=false) {
   const recruit = recruitToName();
   const newPet = petToName();
   if (state) view = recruit ? () => heroNameForm(recruit,true) : state.battle ? battleScreen : state.loot.length ? () => gearScreen(true)
-    : state.fourfoldWeaponPending ? fourfoldWeaponScreen : state.fourfoldChoicePending ? fourfoldChoiceScreen : state.foundryRewardPending ? foundryRewardScreen : state.iceLegendaryPending ? iceLegendaryScreen : state.iceRewardPending ? iceRewardScreen : screen === 'party' ? partyView : screen === 'roster' ? rosterScreen : screen === 'merchant' ? merchantScreen
+    : state.fourfoldWeaponPending ? fourfoldWeaponScreen : state.fourfoldChoicePending ? fourfoldChoiceScreen : state.foundryRewardPending ? foundryRewardScreen : state.iceLegendaryPending ? iceLegendaryScreen : state.iceRewardPending ? iceRewardScreen : (bossRushSession || bossRushOpen) ? bossRushScreen : screen === 'party' ? partyView : screen === 'roster' ? rosterScreen : screen === 'merchant' ? merchantScreen
     : screen === 'stall' ? stallScreen : screen === 'inn' ? innScreen : screen === 'zone' ? zoneScreen : map;
   const rosterScroll = view === rosterScreen ? Array.from(root.querySelectorAll('.roster-lineups,.roster-group'),e=>e.scrollTop) : [];
   const stallScroll = view === stallScreen ? root.querySelector('.stall-handlers')?.scrollTop : undefined;
@@ -7281,6 +7467,47 @@ root.addEventListener('click',event => {
       reportOpen = false;
       render();
       toolbarToggle.focus({preventScroll:true});
+      return;
+    case 'boss-rush': {
+      if (bossRushSession || !state || state.mission || state.battle || state.loot.length || Game.pendingReward(state)) return;
+      const [rushMission,rushCount] = value.split(':');
+      const trial = bossRushTrialFor(rushMission);
+      if (!trial?.ready) return;
+      bossRushWiped = false; bossRushClaimView = false; bossRushOpen = true;
+      bossRushSession = {mission:rushMission,total:Number(rushCount) || 10,done:0,stop:false,stateRef:state,timer:null};
+      render();
+      bossRushSession.timer = setTimeout(stepBossRush,350);
+      return;
+    }
+    case 'boss-rush-stop':
+      if (bossRushSession) bossRushSession.stop = true;
+      render();
+      return;
+    case 'boss-rush-open':
+      bossRushOpen = true; bossRushClaimView = false;
+      render();
+      return;
+    case 'boss-rush-done':
+      bossRushOpen = false; bossRushClaimView = false;
+      if (!(state.bossRushPool ?? []).length && !(state.bossRushLegendary > 0)) delete state.bossRushSummary;
+      screen = 'map';
+      save(); render();
+      return;
+    case 'boss-rush-keep':
+      Game.bossRushKeep(state,Number(value)); save(); render(); return;
+    case 'boss-rush-salvage':
+      Game.bossRushSalvage(state,Number(value)); save(); render(); return;
+    case 'boss-rush-keep-all':
+      Game.bossRushKeepAll(state); save(); render(); return;
+    case 'boss-rush-salvage-all':
+      Game.bossRushSalvageAll(state); save(); render(); return;
+    case 'boss-rush-claim-view':
+      bossRushClaimView = true; render(); return;
+    case 'boss-rush-back':
+      bossRushClaimView = false; render(); return;
+    case 'claim-boss-rush-legendary':
+      if (Game.claimBossRushLegendary(state,value) && !(state.bossRushLegendary > 0)) bossRushClaimView = false;
+      save(); render();
       return;
     case 'auto':
       if (!state.battle) return;

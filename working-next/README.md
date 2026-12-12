@@ -97,4 +97,48 @@ George claimed the adaptive Legendary, handed it to his Warrior, and it resolved
 - Pairing (patch-adaptive-shield-pairing.py): scalableWeaponType resolves an adaptive weapon as 'one-handed' for a Warrior whose Off Hand holds a shield (itemStats follow dynamically — at level 32 the Legendary reads power 68 paired, 135 unpaired); conflict() exempts shield equips onto an adaptive-holding Warrior (the reverse order already works through the flip); planGearTransfer's two-handed guard now judges the RESULTING gear ({...hero,gear}) so transfers pair too. Removing the shield restores the two-hander. The Eternal pairs identically; non-shield off hands and other classes are untouched. A paired Warrior also draws the shield-Warrior role package (threat 9 / taunt 16) from the adaptive — the rows the "(shield Warrior)" labels always described.
 - Warrior forms on the Elite choice: scalableLegendary gains a form parameter — 'Warrior' + one-handed yields the Legendary Frostbound Bulwark Blade, 'Warrior' + shield the Legendary Frostbound Bulwark Shield (validator reconstructs via item.type; a Paladin-claimed Warrior shield and a two-handed "blade" both fail validation). iceLegendaryChoices inserts WarriorBlade/WarriorShield after the Warrior entry; the screen maps their art (ice-weapon-warrior-blade / -shield) and claim labels; gearItemArt gives scalable Warrior shields/blades their own art instead of the Paladin shield / greatsword.
 - Three pre-existing tests updated for the intended behavior change (role package for a shield-carrying Warrior; the equip-conflict test now asserts the pairing plus a plain two-hander still conflicting; the ×1.25 curve test asserts the paired 48/60 values, then the unpaired 96/120 with the shield removed). Regression 518/518; negative controls bite (flip reverted → 4 failures; blade branch removed → the forms test fails). One build stumble: an apostrophe in the new choice-screen prose ("Warrior's") broke the JS string and the suite's compile — reworded; check new prose strings for apostrophes.
-- Chromium-verified: the choice screen renders 8 cards with the blade/shield art and orange names; a level-32 shield-carrying Warrior's bag dialog prices the adaptive at 68 power with only his sword moving to the bag. Pilot: build-dock-pilot/Aethervale-v0258-pilot.html; screenshots legendary-choice-v2.png, adaptive-paired-v1.png. Awaiting George's check — v0.258 on his go.
+- Chromium-verified: the choice screen renders 8 cards with the blade/shield art and orange names; a level-32 shield-carrying Warrior's bag dialog prices the adaptive at 68 power with only his sword moving to the bag. Pilot: build-dock-pilot/Aethervale-v0258-pilot.html; screenshots legendary-choice-v2.png, adaptive-paired-v1.png. George approved ("mount it") and it SHIPPED as v0.258 on 2026-12-12 (mounted, cache v70; release build-v0258/: 18,278,179 bytes, MD5 4314001570fa319777169ee86cd21247, SHA-256 fc2e8cd5c06394b1f06a89d760cee07ed176e67d92bb062cd233c2f6b9a75feb; regression 518/518 on working copy and release file; live MD5s hosted d385ee58592039260de42848b6f33be3, guest 55e4e4243e431830aa745ab6f71e780d, download = release MD5; GitHub tag v0.258 = remote main 523afd8e1b068ee35c7770d21852b553bf8e9ef5, read-back verified 36/36 blob SHAs).
+
+## Boss Rush — built in working copy Dec 12, 2026 (awaiting George's pilot pass; would ship as v0.259)
+
+George's design, revised by him: the batch is the BOSS FIGHT ONLY, and it
+exists only where the party has already farmed the boss. A Boss Rush panel
+on the Emberwood map lists every cleared single-boss mission (normals,
+elites, Frostbound, the Foundry; the Fourfold gauntlet is excluded) with a
+trial verdict. The trial fights the boss 20 times headlessly with the
+rush playbook and the player's exact party; the Run x5 / x10 / x25
+buttons unlock only at 20/20 wins with at least 60% average party health,
+and the verdict line names the mechanic when a boss refuses (e.g. "Frost
+Breath downs heroes without Frost Resistance").
+
+The playbook is the game's own auto policy plus mechanic answers:
+Heavy Swing's target Defends; the Slag Brute's marked hero Defends;
+Foundry target priority is Furnace Tender, then Furnace Cores, then
+Pressure Valves, then the Colossus; a charging Vortex Pulse draws all
+fire onto the beast; the dragon is a pure DPS race weathered by Frost
+Resistance, exactly as in manual play. No potions. Party starts each run
+at full health. A defeat stops the batch (normal revive in Emberwood);
+everything already pooled is kept.
+
+Loot pools across the batch into state.bossRushPool (saved with the
+campaign; closing the app mid-sort loses nothing) and the results screen
+shows run totals with Keep / Salvage per item plus Keep All / Salvage
+All. Elite dragon kills bank their Legendary as a claim on the results
+screen (state.bossRushLegendary) instead of interrupting the batch.
+Batch totals live in state.bossRushSummary; all three fields are
+validated by decodeCampaign (a forged pool item rejects the save).
+
+Implementation: patch-boss-rush-core.py (Game.bossRushMissions,
+bossRushFarm, bossRushTrial, bossRushStep, bossRushPlaybook, pool
+keep/salvage, claimBossRushLegendary, decode validation) and
+patch-boss-rush-ui.py (map panel with fingerprint-cached trials, stepped
+runner with progress + Stop, results and claim screens). Tactical-format
+parties rush through the game's existing tacticalAuto policy and are
+judged by the same trial. Regression 526/526 (8 new tests; negative
+controls bite: pool validation, the Defend rule, and Legendary banking
+each fail exactly their own test when reverted). Chromium-verified end
+to end: panel verdicts, a x5 Stoneback rush (5 runs, 5 pooled Rares),
+and a salvage click persisting to the save. Pilot:
+build-dock-pilot/Aethervale-v0259-pilot.html; evidence in
+build-dock-pilot/rush-panel-1600.png and rush-results-1600.png, driver
+boss-rush-check.mjs, fixtures via gen-rush-fixtures.cjs.
