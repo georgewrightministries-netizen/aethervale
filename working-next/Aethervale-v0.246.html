@@ -2768,7 +2768,7 @@ const Game = (() => {
   function campaignLoot(state,level,rng,final){const mission=state.mission,zone=eliteRegions[mission]??mission,region=regions[zone]?zone:undefined,elite=eliteRegions[mission]?mission:undefined;
     const regionalDrop=rarity=>{const item=drop(level,rng,region,false,elite,rarity);if(!region&&mission)item.name=(mission===fourfoldMission?'Fourfold Trial':mission===foundryMission?'Foundry':'Frostbound')+' '+item.name;return item;};
     if(!final)return rng()<.4?[regionalDrop(rng()<55/82?0:1)]:[];
-    const result=[regionalDrop(2)];if(rng()<(zone===foundryMission?.25:.05)){if(zone===iceMission)rng();const epic=scalableEpic(zone);if(epic)result.push(epic);}if(mission===eliteIceMission){const legendary=scalableLegendary(zone);if(legendary)result.push(legendary);}return result;
+    const result=[regionalDrop(2)];if(rng()<.05){if(zone===iceMission)rng();const epic=scalableEpic(zone);if(epic)result.push(epic);}if(zone===foundryMission&&rng()<.25){const reward=foundryRewards[pick(['ward','seal'],rng)];result.push({...reward,stats:{...reward.stats}});}if(mission===eliteIceMission){const legendary=scalableLegendary(zone);if(legendary)result.push(legendary);}return result;
   }
   const weaponHands = ['Main Hand','Off Hand'];
   function alternateWeaponHand(hero,item) {
@@ -4991,7 +4991,7 @@ function decodeCampaign(text) {
           !index(battle.foundryMark,campaign.heroes.length) || !battle.enemies.some(enemy => enemy.name === 'Slag Brute'))) ||
         (battle.foundrySweep !== undefined && (battle.foundrySweep !== true || campaign.mission !== Game.foundryMission ||
           !battle.enemies.some(enemy => enemy.name === 'Forge Colossus'))) ||
-        (battle.iceWindup !== undefined && (battle.iceWindup !== true || campaign.mission !== Game.iceMission ||
+        (battle.iceWindup !== undefined && (battle.iceWindup !== true || (campaign.mission !== Game.iceMission && campaign.mission !== Game.eliteIceMission) ||
           !battle.enemies.some(enemy => enemy.name === Game.iceDragon))) ||
         (battle.vortexPulseRemaining !== undefined && !count(battle.vortexPulseRemaining))) throw new Error('Invalid battle');
     const companion = battle.companion;

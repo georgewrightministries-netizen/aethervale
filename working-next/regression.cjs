@@ -3183,6 +3183,25 @@ test('A saved windup uses the offensive art in a single wide target and a fight 
   assert.match(html,/\.ice-dragon-unit\{grid-column:span 4/);
 });
 
+test('An exported elite windup campaign imports cleanly',async()=>{
+  const state=heroes('Warrior','Paladin','Ranger','Mage');
+  for (const hero of state.heroes) { hero.level=20; hero.hp=G.totals(hero).hp; }
+  state.foundryUnlocked=true;
+  state.campaignClears=[G.iceMission];
+  assert.equal(G.acceptMission(state,G.eliteIceMission),true);
+  state.wins=4;
+  G.start(state);
+  state.battle.iceWindup=true;
+  const spare=downloadFrom(browser(JSON.stringify(state))).payload;
+  const page=browser(JSON.stringify(heroes('Rogue')));
+  page.openGame();
+  await page.chooseSave(spare);
+  assert.match(page.dialog.innerHTML,/Save &amp; Load/);
+  page.gameClick('backup-switch');
+  assert.equal(page.state().mission,G.eliteIceMission);
+  assert.equal(page.state().battle.iceWindup,true);
+});
+
 test('Frostbound finale loot saves one class weapon choice',async()=>{
   const state=iceParty();
   state.wins=4;
@@ -7656,14 +7675,36 @@ test('Elite dragon kill drops a guaranteed scalable Legendary weapon and no seco
   state.bag.push(...state.loot.splice(0));G.completeMission(state);assert.equal(state.mission,undefined);
 });
 
-test('Foundry Eternal Charm rolls at 25 percent while other zones keep their rates',()=>{
+test('Foundry Eternal Charm rolls at 5 percent like every scalable epic',()=>{
   const foundry=heroes('Warrior','Cleric','Rogue','Sorcerer');foundry.mission=G.foundryMission;
-  assert.ok(G.campaignLoot(foundry,28,()=>.1,true).some(i=>i.name==='Foundry Eternal Charm'));
-  assert.ok(!G.campaignLoot(foundry,28,()=>.3,true).some(i=>i.name==='Foundry Eternal Charm'));
+  assert.ok(G.campaignLoot(foundry,28,()=>.01,true).some(i=>i.name==='Foundry Eternal Charm'));
+  assert.ok(!G.campaignLoot(foundry,28,()=>.1,true).some(i=>i.name==='Foundry Eternal Charm'));
   let seed=987654321;const rng=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
   let charms=0;const runs=20000;
   for(let n=0;n<runs;n++){if(G.campaignLoot(foundry,28,rng,true).some(i=>i.name==='Foundry Eternal Charm'))charms++;}
-  const rate=charms/runs;assert.ok(rate>.24&&rate<.26,'Foundry charm rate '+rate);
+  const rate=charms/runs;assert.ok(rate>.04&&rate<.06,'Foundry charm rate '+rate);
+});
+
+test('Forge Colossus drops an ice-resistance charm at 25 percent',()=>{
+  const foundry=heroes('Warrior','Cleric','Rogue','Sorcerer');foundry.mission=G.foundryMission;
+  const isResist=i=>i.name==='Tempered Ward'||i.name==='Quicksteel Seal';
+  const loot=G.campaignLoot(foundry,28,()=>.1,true);
+  assert.equal(loot.filter(isResist).length,1);
+  const drop=loot.find(isResist);
+  const key=drop.name==='Tempered Ward'?'ward':'seal';
+  assert.equal(G.foundryAccessoryKey(drop),key);
+  assert.deepEqual(plain(drop.stats),plain(G.foundryRewards[key].stats));
+  drop.stats.defense=999;
+  assert.notEqual(G.foundryRewards.ward.stats.defense,999);
+  assert.ok(!G.campaignLoot(foundry,28,()=>.3,true).some(isResist));
+  const vortex=heroes('Warrior','Cleric','Rogue','Sorcerer');vortex.mission='vortex-eye-beast';
+  assert.ok(!G.campaignLoot(vortex,28,()=>.1,true).some(isResist));
+  let seed=123456789;const rng=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
+  let drops=0,wards=0;const runs=20000;
+  for(let n=0;n<runs;n++){const d=G.campaignLoot(foundry,28,rng,true).find(isResist);if(d){drops++;if(d.name==='Tempered Ward')wards++;}}
+  const rate=drops/runs;assert.ok(rate>.24&&rate<.26,'resistance drop rate '+rate);
+  assert.ok(wards>0&&wards<drops,'both resistance charms drop');
+  assert.ok(wards/drops>.4&&wards/drops<.6,'ward share '+(wards/drops));
 });
 
 test('Scalable Legendary weapons run 25 percent over the Epic curve with Legendary role stats',()=>{
